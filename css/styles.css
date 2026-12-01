@@ -281,12 +281,13 @@ button { font: inherit; }
 /* mesma régua das colunas do quadro logo abaixo (#kanban-board): cada nó
    tem a largura de uma coluna e a seta ocupa exatamente o vão entre elas */
 .funil-progresso { display: flex; align-items: flex-start; gap: 0; margin-bottom: 26px; }
-.fp-seta { flex: 0 0 14px; display: flex; justify-content: center; overflow: visible; color: var(--text-faint); font-size: 20px; padding-top: 20px; }
+.fp-seta { flex: 0 0 14px; display: flex; justify-content: center; overflow: visible; color: var(--text-faint); font-size: 20px; padding-top: 24px; }
 .fp-no { flex: 1 1 0; min-width: 220px; display: flex; flex-direction: column; align-items: center; text-align: center; }
 .fp-icone {
-  width: 64px; height: 64px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-  margin-bottom: 10px;
+  width: 72px; height: 72px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  margin-bottom: 10px; border: 2.5px solid currentColor; box-sizing: border-box;
 }
+.fp-icone svg { width: 32px; height: 32px; }
 .fp-icone--teal  { background: var(--c-teal-bg);  color: var(--c-teal-fg); }
 .fp-icone--amber { background: var(--c-amber-bg); color: var(--c-amber-fg); }
 .fp-icone--green { background: var(--c-green-bg); color: var(--c-green-fg); }
@@ -330,10 +331,10 @@ button { font: inherit; }
 /* grupo de ícones menores, lado a lado, em cima da pilha de recolhidas */
 .fp-grupo { flex: 0 0 auto; display: flex; justify-content: center; align-items: flex-start; gap: 6px; }
 .fp-mini { display: flex; flex-direction: column; align-items: center; }
-.fp-mini .fp-icone { width: 54px; height: 54px; margin: 5px 0 8px; }
-.fp-mini .fp-icone svg { width: 26px; height: 26px; }
+.fp-mini .fp-icone { width: 62px; height: 62px; margin: 5px 0 8px; }
+.fp-mini .fp-icone svg { width: 28px; height: 28px; }
 .fp-mini .fp-numero { font-size: 22px; }
-.fp-seta-mini { color: var(--text-faint); font-size: 16px; padding-top: 22px; }
+.fp-seta-mini { color: var(--text-faint); font-size: 16px; padding-top: 26px; }
 .funil-col {
   flex: 0 0 270px; background: var(--surface); border: 1px solid var(--border);
   border-radius: var(--r-lg); box-shadow: var(--shadow-sm); display: flex; flex-direction: column;
