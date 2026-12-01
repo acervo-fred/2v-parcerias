@@ -13,7 +13,7 @@
    - Aba "Todos os cupons": De/Até + "Período 50%"/"Período 20%", que
      compilam TODOS os períodos em que cada cupom esteve (ou não) em
      desconto especial — não é mais um intervalo contínuo.
-   - Aba "Grupos": uma sub-aba por grupo, com período, percentual e
+   - Aba "Ativações" (grupos no banco): uma sub-aba por ativação, com período, percentual e
      membros editáveis.
 
    Consolidação por código de cupom: empresas que compartilham o mesmo
@@ -26,6 +26,7 @@ import { agruparParceirosPorCupom, chaveCupom, normalizarCupom, statusCupomEfeti
 import { usuarioAtual } from "../data/auth.js";
 import { openModal, fieldText, fieldSelect, readValue } from "../ui/modal.js";
 import { abrirCupomDoParceiro } from "./cadastros.js";
+import { criarSeletorPeriodo } from "../ui/seletor-periodo.js";
 
 const DESCONTOS_BASE = [15, 20, 30, 50];
 const DESCONTO_BASE_PADRAO = 20;
@@ -57,11 +58,12 @@ function csvCampo(valor) {
 
 export async function renderCupons(app) {
   const podeEditar = !!usuarioAtual();
-  const [parceiros, gruposBrutos, lancamentosBrutos, listas] = await Promise.all([
+  const [parceiros, gruposBrutos, lancamentosBrutos, listas, lojaAtual] = await Promise.all([
     store.listParceirosFechados(),
     store.listGrupos(),
     store.listLancamentos(),
     store.getListas(),
+    store.getLojaAtual(),
   ]);
   const lancamentos = dedupLancamentos(lancamentosBrutos);
   const grupos = gruposBrutos.sort((a, b) => a.numero - b.numero);
@@ -98,6 +100,12 @@ export async function renderCupons(app) {
   function descontoBase(lc) {
     return Number(lc.parceiros[0].descontoBase) || DESCONTO_BASE_PADRAO;
   }
+  // coluna "Parceiro": nome da empresa, "Diversos" (cupom compartilhado)
+  // ou "Campanha" — os dois últimos mostram os detalhes no hover
+  function rotuloDono(lc) {
+    if (lc.parceiros[0].ehCampanha) return "Campanha";
+    return lc.parceiros.length > 1 ? "Diversos" : (lc.parceiros[0].nome || "—");
+  }
   function descontoHoje(lc) {
     const hoje = hojeISO();
     const per = periodosEspeciais(lc.chave).filter((p) => hoje >= p.inicio && hoje <= p.fim).at(-1);
@@ -133,7 +141,10 @@ export async function renderCupons(app) {
   let abaPrincipal = "todos"; // "todos" | "grupos"
   let grupoSel = grupos[grupos.length - 1]?.id || null;
   let faixa = "todos"; // "todos" | "50" | "20"
+  // seletor de período (ver js/ui/seletor-periodo.js) — default "Total";
+  // periodoCupons guarda a escolha pra quando a aba "Todos" é redesenhada
   let de = "", ate = "";
+  let periodoCupons = { modo: "total" };
   let busca = "";
   const ordem = { chave: "cupom", dir: "asc" };
 
@@ -141,13 +152,13 @@ export async function renderCupons(app) {
     <div class="page-head">
       <div>
         <h1 class="page-title">Cupons</h1>
-        <div class="page-sub">${linhasCupom.length} cupons · desconto base próprio de cada cupom, aumentado nos períodos dos grupos <span class="badge badge--amber" style="margin-left:6px">esboço</span></div>
+        <div class="page-sub">${linhasCupom.length} cupons · desconto base próprio de cada cupom, aumentado nos períodos das ativações</div>
       </div>
     </div>
 
     <div class="tabs" id="abas-cupons">
       <button class="tab-btn active" data-aba="todos">Todos os cupons</button>
-      <button class="tab-btn" data-aba="grupos">Grupos</button>
+      <button class="tab-btn" data-aba="grupos">Ativações</button>
     </div>
 
     <div id="conteudo-cupons"></div>
@@ -172,15 +183,14 @@ export async function renderCupons(app) {
 
   function desenharTodos() {
     conteudo.innerHTML = `
-      <div class="toolbar" style="margin-bottom:14px; gap:10px; flex-wrap:wrap; align-items:flex-end">
-        <div class="field" style="margin-bottom:0"><label>De</label><input class="input" type="date" id="cupons-de" value="${de}" style="width:auto"></div>
-        <div class="field" style="margin-bottom:0"><label>Até</label><input class="input" type="date" id="cupons-ate" value="${ate}" style="width:auto"></div>
-        <div class="filter-row" id="faixa-cupons" style="margin-bottom:0">
-          <button class="chip ${faixa === "todos" ? "active" : ""}" data-f="todos">Todos os dias</button>
-          <button class="chip ${faixa === "50" ? "active" : ""}" data-f="50" title="Soma só os lançamentos que caem em algum período especial (grupo) de cada cupom">Período 50%</button>
-          <button class="chip ${faixa === "20" ? "active" : ""}" data-f="20" title="Soma só os lançamentos fora de qualquer período especial — o cupom no desconto base">Período 20%</button>
+      <div class="toolbar" style="margin-bottom:14px; gap:12px; flex-wrap:wrap; align-items:center">
+        <div id="seletor-periodo-cupons"></div>
+        <div class="seg-toggle" id="faixa-cupons" role="tablist" aria-label="Quais dias">
+          <button type="button" class="${faixa === "todos" ? "active" : ""}" data-f="todos">Todos os dias</button>
+          <button type="button" class="${faixa === "50" ? "active" : ""}" data-f="50" title="Só cupons que já tiveram período especial — soma os lançamentos dentro desses períodos">Período 50%</button>
+          <button type="button" class="${faixa === "20" ? "active" : ""}" data-f="20" title="Soma só os lançamentos fora de qualquer período especial — o cupom no desconto base">Período 20%</button>
         </div>
-        <input class="input" id="busca-cupom" type="search" placeholder="Buscar por cupom…" value="${esc(busca)}" style="flex:1;min-width:180px" />
+        <input class="input" id="busca-cupom" type="search" placeholder="Buscar por cupom ou parceiro…" value="${esc(busca)}" style="flex:1;min-width:180px;height:var(--ctl-h)" />
       </div>
       <div class="muted" id="resumo-faixa" style="font-size:12.5px; margin-bottom:10px"></div>
 
@@ -188,6 +198,7 @@ export async function renderCupons(app) {
         <table class="rank-table" id="tabela-cupons">
           <thead>
             <tr>
+              <th data-sort="parceiro">Parceiro</th>
               <th data-sort="cupom">Cupom</th>
               <th data-sort="uso" class="num">Usos no período</th>
               <th data-sort="fat" class="num">Faturamento no período</th>
@@ -201,13 +212,19 @@ export async function renderCupons(app) {
       </div>
     `;
 
-    conteudo.querySelector("#cupons-de").addEventListener("change", (e) => { de = e.target.value; desenharLista(); });
-    conteudo.querySelector("#cupons-ate").addEventListener("change", (e) => { ate = e.target.value; desenharLista(); });
+    criarSeletorPeriodo(conteudo.querySelector("#seletor-periodo-cupons"), {
+      inicial: periodoCupons,
+      onChange: (v) => {
+        de = v.de; ate = v.ate;
+        periodoCupons = v;
+        desenharLista();
+      },
+    });
     conteudo.querySelector("#faixa-cupons").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-f]");
       if (!btn) return;
       faixa = btn.dataset.f;
-      conteudo.querySelectorAll("#faixa-cupons .chip").forEach((c) => c.classList.toggle("active", c === btn));
+      conteudo.querySelectorAll("#faixa-cupons [data-f]").forEach((c) => c.classList.toggle("active", c === btn));
       desenharLista();
     });
     conteudo.querySelector("#busca-cupom").addEventListener("input", (e) => { busca = e.target.value; desenharLista(); });
@@ -215,7 +232,7 @@ export async function renderCupons(app) {
       const th = e.target.closest("th[data-sort]");
       if (!th) return;
       if (ordem.chave === th.dataset.sort) ordem.dir = ordem.dir === "asc" ? "desc" : "asc";
-      else { ordem.chave = th.dataset.sort; ordem.dir = th.dataset.sort === "cupom" ? "asc" : "desc"; }
+      else { ordem.chave = th.dataset.sort; ordem.dir = ["cupom", "parceiro"].includes(th.dataset.sort) ? "asc" : "desc"; }
       desenharLista();
     });
 
@@ -244,19 +261,22 @@ export async function renderCupons(app) {
     const stats = statsPorCupom(de, ate, faixa);
     const termo = busca.trim().toLowerCase();
     const arr = linhasCupom
-      .filter((lc) => !termo || (lc.cupom || "").toLowerCase().includes(termo))
+      .filter((lc) => !termo || (lc.cupom || "").toLowerCase().includes(termo) || lc.parceiros.some((p) => (p.nome || "").toLowerCase().includes(termo)))
+      // "Período 50%": some quem nunca teve período especial registrado
+      .filter((lc) => faixa !== "50" || periodosEspeciais(lc.chave).some((per) => per.percentual > descontoBase(lc)))
       .map((lc) => ({ lc, uso: stats.get(lc.chave)?.uso || 0, fat: stats.get(lc.chave)?.fat || 0, desc: descontoHoje(lc).percentual }));
 
     const mul = ordem.dir === "asc" ? 1 : -1;
     arr.sort((a, b) => {
       if (ordem.chave === "cupom") return (a.lc.cupom || "").localeCompare(b.lc.cupom || "", "pt-BR") * mul;
+      if (ordem.chave === "parceiro") return rotuloDono(a.lc).localeCompare(rotuloDono(b.lc), "pt-BR") * mul;
       return (a[ordem.chave] - b[ordem.chave]) * mul;
     });
 
     const lista = conteudo.querySelector("#lista-cupons");
     lista.innerHTML = arr.length
       ? arr.map((l) => rowHtml(l.lc, l.uso, l.fat)).join("")
-      : `<tr><td colspan="6" class="empty">Nenhum cupom encontrado.</td></tr>`;
+      : `<tr><td colspan="7" class="empty">Nenhum cupom encontrado.</td></tr>`;
 
     conteudo.querySelectorAll("#tabela-cupons th[data-sort]").forEach((th) => {
       th.classList.toggle("sort-active", th.dataset.sort === ordem.chave);
@@ -267,8 +287,9 @@ export async function renderCupons(app) {
     const totFat = arr.reduce((s, l) => s + l.fat, 0);
     const rotuloFaixa = faixa === "50" ? "só nos períodos especiais" : faixa === "20" ? "só fora dos períodos especiais" : "todos os dias";
     const rotuloDatas = de || ate ? `${de ? formatDataBR(de) : "início"} a ${ate ? formatDataBR(ate) : "hoje"}` : "todo o histórico";
+    const rotuloQtd = faixa === "50" ? `${arr.length} cupons com período especial · ` : "";
     conteudo.querySelector("#resumo-faixa").textContent =
-      `${rotuloDatas} · ${rotuloFaixa} · ${totUso} usos · ${formatMoeda(totFat)}`;
+      `${rotuloQtd}${rotuloDatas} · ${rotuloFaixa} · ${totUso} usos · ${formatMoeda(totFat)}`;
 
     wireTooltipCupons(lista);
   }
@@ -279,15 +300,18 @@ export async function renderCupons(app) {
     const hoje = descontoHoje(lc);
     const base = descontoBase(lc);
     const periodos = periodosEspeciais(lc.chave);
-    const empresas = lc.parceiros.map((p) => p.nome).join(", ");
     const periodosHtml = periodos.length
       ? periodos.map((p) => `<span class="badge ${p.inicio <= hojeISO() && hojeISO() <= p.fim ? "badge--amber" : "badge--gray"}" title="${esc(p.origem)}" style="margin:1px 3px 1px 0">${p.percentual}% · ${esc(fmtIntervaloCurto(p.inicio, p.fim))}</span>`).join("")
       : `<span class="muted">—</span>`;
+    const dono = rotuloDono(lc);
+    const donoComHover = lc.parceiros.length > 1 || rep.ehCampanha;
     return `<tr class="rank-row">
+      <td>${donoComHover
+        ? `<span class="dono-hover${rep.ehCampanha ? " dono-hover--campanha" : ""}" data-chave="${esc(lc.chave)}" tabindex="0">${esc(dono)}</span>`
+        : esc(dono)}</td>
       <td>
-        <strong class="cupom-nome-hover${hoje.especial ? " cupom-codigo--50" : ""}${pausado ? " cupom-pausado" : ""}" data-chave="${esc(lc.chave)}" tabindex="0">${esc(lc.cupom)}</strong>
+        <strong class="cupom-nome-hover${hoje.especial ? " cupom-codigo--50" : ""}${pausado ? " cupom-pausado" : ""}" data-chave="${esc(lc.chave)}" tabindex="0" title="${podeEditar ? "Clique para editar o cupom" : ""}">${esc(lc.cupom)}</strong>
         ${pausado ? `<span class="muted" style="font-size:11px"> · fora do ar</span>` : ""}
-        ${lc.parceiros.length > 1 ? `<div class="muted" style="font-size:11.5px">${esc(empresas)}</div>` : ""}
       </td>
       <td class="num">${uso}</td>
       <td class="num">${esc(formatMoeda(fat))}</td>
@@ -297,7 +321,7 @@ export async function renderCupons(app) {
       </td>
       <td>
         <select class="input cupom-base" data-chave="${esc(lc.chave)}" style="width:80px" ${podeEditar ? "" : "disabled"}>
-          ${DESCONTOS_BASE.map((d) => `<option value="${d}" ${d === base ? "selected" : ""}>${d}%</option>`).join("")}
+          ${[...new Set([...DESCONTOS_BASE, base])].sort((x, y) => x - y).map((d) => `<option value="${d}" ${d === base ? "selected" : ""}>${d}%</option>`).join("")}
         </select>
       </td>
       <td style="font-size:11.5px">${periodosHtml}</td>
@@ -308,15 +332,20 @@ export async function renderCupons(app) {
      cada parceiro daquele cupom (mesmo componente .viz-tooltip). */
   function wireTooltipCupons(lista) {
     const tip = app.querySelector("#viz-tip-cupons");
-    lista.querySelectorAll(".cupom-nome-hover").forEach((el) => {
+    lista.querySelectorAll(".cupom-nome-hover, .dono-hover").forEach((el) => {
       const lc = linhasPorChave.get(el.dataset.chave);
       if (!lc) return;
       function mostrar() {
         tip.innerHTML = "";
-        lc.parceiros.forEach((p) => {
-          const linha = document.createElement("div");
-          linha.textContent = p.responsavel ? `${p.nome} — ${p.responsavel}` : p.nome;
+        const rep = lc.parceiros[0];
+        const linhas = rep.ehCampanha
+          ? [`Campanha: ${rep.nome}`, ...(rep.dataInicio || rep.dataVencimento ? [`Vigência: ${fmtIntervalo(rep.dataInicio, rep.dataVencimento)}`] : []), ...(rep.observacoes ? [rep.observacoes] : [])]
+          : lc.parceiros.map((p) => (p.responsavel ? `${p.nome} — ${p.responsavel}` : p.nome));
+        linhas.forEach((texto, i) => {
+          const linha = document.createElement(i === 0 && rep.ehCampanha ? "strong" : "div");
+          linha.textContent = texto;
           tip.appendChild(linha);
+          if (linha.tagName === "STRONG") tip.appendChild(document.createElement("br"));
         });
         const r = el.getBoundingClientRect();
         tip.style.left = `${r.left + r.width / 2}px`;
@@ -338,7 +367,7 @@ export async function renderCupons(app) {
     conteudo.innerHTML = `
       <div class="filter-row" id="sub-grupos">
         ${grupos.map((g) => `<button class="chip ${g.id === grupoSel ? "active" : ""}" data-g="${esc(g.id)}" title="${esc(fmtIntervalo(g.inicio, g.fim))}">${esc(g.nome)}</button>`).join("")}
-        <button class="btn btn-ghost btn-sm edit-only" id="grp-novo">+ Novo grupo</button>
+        <button class="btn btn-ghost btn-sm edit-only" id="grp-novo">+ Nova ativação</button>
       </div>
       <div id="grupo-detalhe"></div>
     `;
@@ -351,7 +380,7 @@ export async function renderCupons(app) {
     });
     const g = grupos.find((x) => x.id === grupoSel);
     const det = conteudo.querySelector("#grupo-detalhe");
-    if (!g) { det.innerHTML = `<div class="empty">Nenhum grupo ainda.</div>`; return; }
+    if (!g) { det.innerHTML = `<div class="empty">Nenhuma ativação ainda.</div>`; return; }
 
     const membros = [...(membrosPorGrupo.get(g.id) || [])]
       .map((ch) => linhasPorChave.get(ch))
@@ -370,13 +399,13 @@ export async function renderCupons(app) {
           <div><div class="muted" style="font-size:12px">Cupons</div><strong>${membros.length}</strong></div>
           <div><div class="muted" style="font-size:12px">No período</div><strong>${totUso} usos · ${esc(formatMoeda(totFat))}</strong></div>
           <span style="margin-left:auto; display:flex; gap:16px">
-            <button type="button" class="btn-link edit-only" id="grp-editar">editar grupo</button>
+            <button type="button" class="btn-link edit-only" id="grp-editar">editar ativação</button>
             <button type="button" class="btn-link edit-only" id="grp-membros">adicionar/remover cupons</button>
             <button type="button" class="btn-link" id="grp-exportar">exportar tabela</button>
-            <button type="button" class="btn-link btn-link-danger edit-only" id="grp-excluir">excluir grupo</button>
+            <button type="button" class="btn-link btn-link-danger edit-only" id="grp-excluir">excluir ativação</button>
           </span>
         </div>
-        ${legado ? `<div class="muted" style="font-size:11.5px; margin-top:8px">Membros lidos do campo antigo "Grupo" de cada cupom — ao editar os membros aqui, o grupo passa a guardar a própria lista.</div>` : ""}
+        ${legado ? `<div class="muted" style="font-size:11.5px; margin-top:8px">Membros lidos do campo antigo "Grupo" de cada cupom — ao editar os membros aqui, a ativação passa a guardar a própria lista.</div>` : ""}
       </div>
 
       <div class="chart-card" style="padding:0">
@@ -384,8 +413,8 @@ export async function renderCupons(app) {
           <thead>
             <tr>
               <th>Cupom</th>
-              <th class="num">Usos no período do grupo</th>
-              <th class="num">Faturamento no período do grupo</th>
+              <th class="num">Usos no período da ativação</th>
+              <th class="num">Faturamento no período da ativação</th>
               <th>Desconto base</th>
               <th>Outros períodos especiais</th>
             </tr>
@@ -400,7 +429,7 @@ export async function renderCupons(app) {
                 <td>${descontoBase(lc)}%</td>
                 <td style="font-size:11.5px">${outros.length ? outros.map((p) => `<span class="badge badge--gray" title="${esc(p.origem)}" style="margin:1px 3px 1px 0">${p.percentual}% · ${esc(fmtIntervaloCurto(p.inicio, p.fim))}</span>`).join("") : `<span class="muted">—</span>`}</td>
               </tr>`;
-            }).join("") : `<tr><td colspan="5" class="empty">Nenhum cupom neste grupo.</td></tr>`}
+            }).join("") : `<tr><td colspan="5" class="empty">Nenhum cupom nesta ativação.</td></tr>`}
           </tbody>
         </table>
       </div>
@@ -408,11 +437,14 @@ export async function renderCupons(app) {
     det.querySelector("#grp-editar")?.addEventListener("click", () => abrirFormGrupo(g));
     det.querySelector("#grp-membros")?.addEventListener("click", () => abrirMembros(g));
     det.querySelector("#grp-exportar").addEventListener("click", () => {
+      const nomeLoja = (lojaAtual?.nome || "").toUpperCase();
       const linhasArquivo = [
+        [`CUPONS PARA A UNIDADE ${nomeLoja}`.trim()],
+        [],
         ["Cupom", "Descrição", "Início – término"],
         ...membros.map((lc) => [lc.cupom, DESCRICAO_EXPORT, g.inicio && g.fim ? fmtIntervalo(g.inicio, g.fim) : ""]),
       ];
-      baixarCSV(linhasArquivo, `cupons-${g.nome.toLowerCase().replace(/\s+/g, "-")}-${hojeISO()}.csv`);
+      baixarCSV(linhasArquivo, `cupons-${(lojaAtual?.nome || "").toLowerCase().replace(/\s+/g, "-")}-${g.nome.toLowerCase().replace(/\s+/g, "-")}-${hojeISO()}.csv`);
     });
     det.querySelector("#grp-excluir")?.addEventListener("click", () => excluirGrupo(g));
   }
@@ -421,11 +453,11 @@ export async function renderCupons(app) {
     const novo = !g;
     const proximoNumero = Math.max(0, ...grupos.map((x) => x.numero)) + 1;
     openModal({
-      title: novo ? "Novo grupo" : `Editar ${g.nome}`,
-      subtitle: "Período em que os cupons do grupo ganham desconto especial",
+      title: novo ? "Nova ativação" : `Editar ${g.nome}`,
+      subtitle: "Período em que os cupons da ativação ganham desconto especial",
       submitLabel: novo ? "Criar" : "Salvar",
       bodyHtml: `
-        ${fieldText("nome", "Nome do grupo", { required: true, value: novo ? `Grupo ${proximoNumero}` : g.nome })}
+        ${fieldText("nome", "Nome da ativação", { required: true, value: novo ? `Ativação ${proximoNumero}` : g.nome })}
         <div class="field-2col">
           ${fieldText("inicio", "Início", { type: "date", value: g?.inicio || "" })}
           ${fieldText("fim", "Fim", { type: "date", value: g?.fim || "" })}
@@ -439,7 +471,7 @@ export async function renderCupons(app) {
           fim: readValue(form, "fim"),
           percentual: parseInt(readValue(form, "percentual"), 10) || PERCENTUAL_GRUPO_PADRAO,
         };
-        if (!campos.nome) throw new Error("Informe o nome do grupo.");
+        if (!campos.nome) throw new Error("Informe o nome da ativação.");
         if (campos.inicio && campos.fim && campos.fim < campos.inicio) throw new Error("O fim do período está antes do início.");
         if (novo) {
           const criado = await store.addGrupo({ numero: proximoNumero, ...campos, cupons: [] });
@@ -459,7 +491,7 @@ export async function renderCupons(app) {
     const atuais = membrosPorGrupo.get(g.id) || new Set();
     const ordenados = [...linhasCupom].sort((a, b) => (a.cupom || "").localeCompare(b.cupom || "", "pt-BR"));
     openModal({
-      title: `Cupons do ${g.nome}`,
+      title: `Cupons — ${g.nome}`,
       subtitle: fmtIntervalo(g.inicio, g.fim),
       submitLabel: "Salvar",
       wide: true,
@@ -486,7 +518,7 @@ export async function renderCupons(app) {
   }
 
   async function excluirGrupo(g) {
-    if (!confirm(`Excluir "${g.nome}"?\n\nOs cupons perdem esse período especial (o desconto base deles não muda).`)) return;
+    if (!confirm(`Excluir a ativação "${g.nome}"?\n\nOs cupons perdem esse período especial (o desconto base deles não muda).`)) return;
     await store.removeGrupo(g.id);
     grupos.splice(grupos.indexOf(g), 1);
     membrosPorGrupo.delete(g.id);

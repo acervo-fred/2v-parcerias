@@ -11,11 +11,14 @@ import { agruparParceirosPorCupom, chaveCupom, cupomEm50 } from "../util/cupom.j
 import { openModal } from "../ui/modal.js";
 
 export async function renderLancamentos(app) {
-  const [lancamentos, parceiros, grupos] = await Promise.all([
+  const [lancamentos, negocios, campanhas, grupos] = await Promise.all([
     store.listLancamentos(),
     store.listParceiros(),
+    store.listCampanhas(),
     store.listGrupos(),
   ]);
+  // campanhas também têm cupom e lançamentos (ver js/views/campanhas.js)
+  const parceiros = [...negocios, ...campanhas];
   const porId = Object.fromEntries(parceiros.map((p) => [p.id, p]));
   // cupom compartilhado por mais de uma empresa conta como um só no filtro
   // (ver js/util/cupom.js) — mesmo padrão já usado no Dashboard e em Cupons

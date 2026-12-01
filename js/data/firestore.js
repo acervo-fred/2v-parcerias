@@ -78,6 +78,17 @@ function enrichLancamento(l) {
   };
 }
 function numOrZero(v) { return Number(v) || 0; }
+// campanha = doc em `parceiros` com ehCampanha=true (e ehParceiro=true,
+// pra entrar em listParceirosFechados junto com os cupons dos parceiros)
+export function camposCampanha(d) {
+  return {
+    ehCampanha: true, ehParceiro: true, statusProspeccao: "Campanha",
+    nome: d.nome, cupom: d.cupom, descontoBase: Number(d.descontoBase) || 20,
+    dataInicio: d.dataInicio || "", dataVencimento: d.dataVencimento || "",
+    observacoes: d.observacoes || "", statusCupom: d.statusCupom || "Ativo",
+    tipo: "", responsavel: "", contato: "", local: "",
+  };
+}
 function hojeISO() { return new Date().toISOString().slice(0, 10); }
 
 export const firestoreStore = {
@@ -159,21 +170,65 @@ export const firestoreStore = {
     return valores;
   },
 
+  /* ---------- caderno da Equipe (config/cadernoEquipe) ----------
+     { itens: { <lojaId | "crm">: { <membro>: [ {id, texto, inicio,
+       fim, feitoEm, arquivadoEm} ] } } } — merge profundo: salvar a
+     lista de uma pessoa nunca apaga a das outras. `secoes` (texto livre
+     de uma caixa só, 1ª versão) fica guardado e é lido só como origem
+     da conversão, ver js/views/equipe.js. */
+  async getCadernoEquipe() {
+    const snap = await getDocFromServer(doc(fdb, COLLECTIONS.config, "cadernoEquipe"));
+    const d = snap.exists() ? snap.data() : {};
+    return { itens: d.itens || {}, secoes: d.secoes || {} };
+  },
+  // equipe (config/equipe): [{ chave, nome, email, telefone, funcao, cor }]
+  // — `chave` é fixa (as linhas do caderno ficam guardadas por ela), então
+  // trocar o nome não perde nada. Vazio = ainda não cadastrada.
+  async getEquipe() {
+    const snap = await getDocFromServer(doc(fdb, COLLECTIONS.config, "equipe"));
+    return snap.exists() ? (snap.data().membros || []) : [];
+  },
+  async saveEquipe(membros) {
+    await setDoc(doc(fdb, COLLECTIONS.config, "equipe"), { membros });
+    return membros;
+  },
+  async saveItensCaderno(secao, membro, lista) {
+    await setDoc(doc(fdb, COLLECTIONS.config, "cadernoEquipe"), { itens: { [secao]: { [membro]: lista } } }, { merge: true });
+    return lista;
+  },
+
   /* ---------- PARCEIROS ---------- */
+  // campanhas (ehCampanha=true) moram na mesma coleção, mas não são
+  // negócios: ficam fora de Prospecção/Pipeline/Início — ver listCampanhas
   async listParceiros() {
     const lojaId = await lojaAtualIdOuErro();
-    return docsWhere(COLLECTIONS.parceiros, "lojaId", lojaId);
+    return (await docsWhere(COLLECTIONS.parceiros, "lojaId", lojaId)).filter((p) => !p.ehCampanha);
   },
   // sem filtro de loja — usado pelo comparativo "parceiros por loja" no
   // Início (ver js/views/inicio.js), mesmo padrão de listTasksTodasLojas()
-  async listParceirosTodasLojas() { return allDocs(COLLECTIONS.parceiros); },
+  async listParceirosTodasLojas() { return (await allDocs(COLLECTIONS.parceiros)).filter((p) => !p.ehCampanha); },
   async getParceiro(id) {
     const snap = await getDoc(doc(fdb, COLLECTIONS.parceiros, id));
     return snap.exists() ? { id: snap.id, ...snap.data() } : null;
   },
+  // todos os donos de cupom da loja: parceiros fechados E campanhas
+  // (campanha também tem ehParceiro=true) — é o que Cupons, Desempenho e
+  // os lançamentos precisam. A tela Parceiros filtra !ehCampanha.
   async listParceirosFechados() {
     const lojaId = await lojaAtualIdOuErro();
     return docsWhereAll(COLLECTIONS.parceiros, [["lojaId", lojaId], ["ehParceiro", true]]);
+  },
+
+  /* ---------- CAMPANHAS (cupons próprios, cadastro simples) ---------- */
+  async listCampanhas() {
+    const lojaId = await lojaAtualIdOuErro();
+    return docsWhereAll(COLLECTIONS.parceiros, [["lojaId", lojaId], ["ehCampanha", true]]);
+  },
+  async addCampanha(dados) {
+    const lojaId = await lojaAtualIdOuErro();
+    const novo = { lojaId, ...camposCampanha(dados), dataCadastro: hojeISO() };
+    const ref = await addDoc(collection(fdb, COLLECTIONS.parceiros), novo);
+    return { id: ref.id, ...novo };
   },
   async addParceiro(dados) {
     const lojaId = await lojaAtualIdOuErro();
@@ -183,7 +238,7 @@ export const firestoreStore = {
       enderecoRua: dados.enderecoRua || "", enderecoNumero: dados.enderecoNumero || "",
       enderecoCep: dados.enderecoCep || "", enderecoBairro: dados.enderecoBairro || "",
       contato: dados.contato || "", tipo: dados.tipo || "", tipoDetalhe: dados.tipoDetalhe || "", responsavel: dados.responsavel || "",
-      observacoes: dados.observacoes || "", statusProspeccao: dados.statusProspeccao || "Prospecção",
+      observacoes: dados.observacoes || "", prioridade: dados.prioridade || "", statusProspeccao: dados.statusProspeccao || "Prospecção",
       dataCadastro: new Date().toISOString().slice(0, 10), ehParceiro: false,
       cupom: "", statusCupom: "", periodoDesconto: "", dataInicio: "", dataVencimento: "",
       lat: null, lng: null, localGeocodado: "",
@@ -212,6 +267,8 @@ export const firestoreStore = {
     const lancs = await docsWhere(COLLECTIONS.lancamentos, "parceiroId", parceiroId);
     return lancs.map(enrichLancamento).sort((a, b) => (b.dataInicio || "").localeCompare(a.dataInicio || ""));
   },
+  // Início com a guia "Todas" (ver js/views/inicio.js)
+  async listLancamentosTodasLojas() { return (await allDocs(COLLECTIONS.lancamentos)).map(enrichLancamento); },
   async listLancamentos() {
     const lojaId = await lojaAtualIdOuErro();
     const lancs = await docsWhere(COLLECTIONS.lancamentos, "lojaId", lojaId);

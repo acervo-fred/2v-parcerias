@@ -13,6 +13,7 @@
 @import url('https://fonts.googleapis.com/css2?family=Anton&family=Fraunces:ital,opsz,wght@0,9..144,300..900;1,9..144,300..900&family=Inter:wght@400;500;600;700;800&display=swap');
 
 :root {
+  --ctl-h: 40px; /* altura padrão dos controles das barras de filtro (período, guias, busca) */
   /* ---- marca 2V ---- */
   --2v-blue:       #2a65d7;
   --2v-green:      #376946;
@@ -277,9 +278,11 @@ button { font: inherit; }
 }
 
 /* ================= FUNIL HORIZONTAL COM PROGRESSO (Pipeline) ================= */
-.funil-progresso { display: flex; align-items: flex-start; gap: 6px; margin-bottom: 26px; }
-.fp-seta { flex: 0 0 auto; color: var(--text-faint); font-size: 20px; padding-top: 26px; }
-.fp-no { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; }
+/* mesma régua das colunas do quadro logo abaixo (#kanban-board): cada nó
+   tem a largura de uma coluna e a seta ocupa exatamente o vão entre elas */
+.funil-progresso { display: flex; align-items: flex-start; gap: 0; margin-bottom: 26px; }
+.fp-seta { flex: 0 0 14px; display: flex; justify-content: center; overflow: visible; color: var(--text-faint); font-size: 20px; padding-top: 20px; }
+.fp-no { flex: 1 1 0; min-width: 220px; display: flex; flex-direction: column; align-items: center; text-align: center; }
 .fp-icone {
   width: 64px; height: 64px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
   margin-bottom: 10px;
@@ -308,6 +311,29 @@ button { font: inherit; }
 
 /* ================= FUNIL (Kanban) ================= */
 .funil-board { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 8px; }
+#kanban-board .funil-col { flex: 1 1 0; min-width: 220px; }
+/* colunas recolhidas: faixas horizontais, empilhadas quando vizinhas,
+   largura só do texto (sincronizada com o grupo de ícones de cima) */
+.funil-col-pilha { flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px; align-self: flex-start; }
+#kanban-board .funil-col--recolhida { flex: none; min-width: 0; max-height: none; }
+.funil-col-body--recolhida {
+  flex-direction: row !important; align-items: center; gap: 8px; padding: 11px 14px !important;
+  cursor: pointer; border-radius: var(--r-lg); overflow: visible !important;
+}
+.funil-col-body--recolhida:hover { background: var(--surface-2); }
+.funil-col-nome { font-weight: 700; font-size: 13.5px; color: var(--accent-dark); white-space: nowrap; flex: 1; }
+.funil-col-toggle {
+  border: 0; background: transparent; cursor: pointer; color: var(--text-faint); font-size: 17px; line-height: 1;
+  padding: 2px 4px; border-radius: 6px;
+}
+.funil-col-toggle:hover { color: var(--text); background: var(--surface-2); }
+/* grupo de ícones menores, lado a lado, em cima da pilha de recolhidas */
+.fp-grupo { flex: 0 0 auto; display: flex; justify-content: center; align-items: flex-start; gap: 6px; }
+.fp-mini { display: flex; flex-direction: column; align-items: center; }
+.fp-mini .fp-icone { width: 54px; height: 54px; margin: 5px 0 8px; }
+.fp-mini .fp-icone svg { width: 26px; height: 26px; }
+.fp-mini .fp-numero { font-size: 22px; }
+.fp-seta-mini { color: var(--text-faint); font-size: 16px; padding-top: 22px; }
 .funil-col {
   flex: 0 0 270px; background: var(--surface); border: 1px solid var(--border);
   border-radius: var(--r-lg); box-shadow: var(--shadow-sm); display: flex; flex-direction: column;
@@ -360,6 +386,9 @@ button { font: inherit; }
 .pp-cor-dot--green  { background: var(--c-green-fg); }
 .pp-cor-dot--violet { background: var(--c-violet-fg); }
 .pp-cor-dot--gray   { background: var(--c-gray-fg); }
+.pp-cor-dot--amber  { background: var(--c-amber-fg); }
+.pp-cor-dot--teal   { background: var(--c-teal-fg); }
+.pp-cor-dot--red    { background: var(--c-red-fg); }
 
 .pp-legenda { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
 .pp-legenda-item { font-size: 12.5px; color: var(--text-soft); display: inline-flex; align-items: center; gap: 5px; }
@@ -711,6 +740,30 @@ button { font: inherit; }
 .loja-card-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-soft); font-weight: 700; margin-top: 2px; }
 .loja-card { padding: 20px 22px; }
 .loja-card--vazia { border-style: dashed; }
+.loja-vencs { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px; }
+.loja-venc { font-size: 12.5px; font-weight: 700; }
+.loja-venc--ok { color: var(--text-faint); font-weight: 600; }
+.loja-venc--vencido { color: var(--c-red-fg); }
+.loja-venc--critico { color: var(--c-red-fg); background: var(--c-red-bg); border-radius: 999px; padding: 2px 9px; align-self: flex-start; }
+.loja-venc--breve { color: var(--c-amber-fg); }
+.stat--red { border-color: var(--c-red-bg); box-shadow: inset 4px 0 0 var(--c-red-fg), var(--shadow-sm); }
+.stat--amber { border-color: var(--c-amber-bg); box-shadow: inset 4px 0 0 var(--c-amber-fg), var(--shadow-sm); }
+.inicio-guias { margin-top: -6px; }
+/* Início: lista de cupons ao passar o mouse num contador de vencimento */
+.hv { position: relative; cursor: help; }
+.hv-lista {
+  display: none; position: absolute; z-index: 40; left: 0; top: calc(100% + 6px); width: max-content; max-width: 340px;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: 0 10px 28px rgba(0,0,0,0.14);
+  padding: 10px 12px; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 500; color: var(--text);
+  text-transform: none; letter-spacing: 0; text-align: left; cursor: default;
+}
+.hv:hover > .hv-lista, .hv:focus-within > .hv-lista, .hv:focus > .hv-lista { display: flex; }
+.hv-titulo { font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-soft); margin-bottom: 2px; }
+.hv-item { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: baseline; }
+.hv-nome { color: var(--text-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hv-data { color: var(--text-faint); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.hv-mais { color: var(--text-faint); font-size: 11.5px; }
+.inicio-guias .tab-btn { font-size: 13px; padding: 8px 12px; }
 
 /* etiqueta † num rótulo do funil bruto — sinaliza rótulo que, nos dados,
    sempre acompanha parceiros já fechados (mesmo estágio de "Fechado",
@@ -739,10 +792,8 @@ button { font: inherit; }
 /* navegador de período do Desempenho: "‹ Semana passada ›" */
 .nav-periodo {
   display: inline-flex; align-items: stretch; border: 1px solid var(--border-strong); border-radius: 999px;
-  overflow: hidden; background: var(--surface); height: 44px;
+  overflow: hidden; background: var(--surface); height: var(--ctl-h);
 }
-/* "Tudo" com a mesma altura dos navegadores de semana/mês */
-#presets [data-preset="tudo"] { height: 44px; padding: 0 18px; font-size: 13px; }
 .nav-periodo button { background: transparent; border: 0; cursor: pointer; color: var(--text-soft); font: inherit; }
 .nav-periodo-seta { width: 30px; font-size: 18px; font-weight: 700; line-height: 1; }
 .nav-periodo-seta:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
@@ -751,7 +802,7 @@ button { font: inherit; }
   padding: 0 10px; font-size: 13px; font-weight: 700; min-width: 112px; text-align: center;
   display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15;
 }
-.nav-periodo-datas { font-size: 10.5px; font-weight: 600; opacity: 0.75; }
+.nav-periodo-datas { font-size: 10px; font-weight: 600; opacity: 0.75; }
 .nav-periodo-datas:empty { display: none; }
 .nav-periodo.active { background: var(--accent); border-color: var(--accent); }
 .nav-periodo.active button { color: #fff; }
@@ -1029,3 +1080,246 @@ body:not(.is-admin) .admin-only { display: none !important; }
 .pd-dia--ponta { background: var(--accent); color: var(--accent-contrast); font-weight: 700; }
 .pd-dia--ponta:hover { background: var(--accent-dark); }
 .chart-nota-estimado { font-size: 11.5px; margin-top: 6px; }
+
+/* ============================================================
+   Seletor de período único (js/ui/seletor-periodo.js) —
+   "‹ Semana passada ▾ ›" + menu Semanal/Mensal/Anual/Total/Período
+   ============================================================ */
+.sp { position: relative; display: inline-block; }
+.sp .nav-periodo-rotulo { min-width: 150px; }
+.sp-caret { font-size: 12px; opacity: 0.85; margin-left: 3px; }
+.sp-menu {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 150;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--r-md);
+  box-shadow: var(--shadow-md); padding: 6px; min-width: 200px;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.sp-menu[hidden] { display: none; }
+.sp-op {
+  text-align: left; border: 0; background: transparent; cursor: pointer; font: inherit;
+  font-size: 13.5px; font-weight: 600; color: var(--text); padding: 8px 12px; border-radius: var(--r-sm);
+}
+.sp-op:hover { background: var(--surface-2); }
+.sp-op.active { background: var(--accent-soft); color: var(--accent-dark); }
+.sp-sep { height: 1px; background: var(--border); margin: 4px 2px; }
+.sp-cal { padding: 6px 6px 4px; }
+.sp-cal[hidden] { display: none; }
+.sp-cal-msg { font-size: 12px; margin-bottom: 8px; }
+
+/* chave de 3 opções (Parceiros / Campanhas / Todas) */
+.seg-toggle {
+  display: inline-flex; border: 1px solid var(--border-strong); border-radius: 999px;
+  background: var(--surface); padding: 3px; gap: 2px; height: var(--ctl-h); align-items: stretch;
+}
+.seg-toggle button {
+  border: 0; background: transparent; cursor: pointer; font: inherit; font-size: 13px; font-weight: 700;
+  color: var(--text-soft); padding: 0 16px; border-radius: 999px;
+}
+.seg-toggle button:hover { color: var(--text); background: var(--surface-2); }
+.seg-toggle button.active { background: var(--accent); color: var(--accent-contrast); }
+
+/* ============================================================
+   Tabela estilo planilha (Prospecção, Parceiros, Campanhas):
+   coluna numerada, cabeçalho ordenável, texto quebrando linha —
+   a largura nunca passa da tela, a linha é que cresce pra baixo
+   ============================================================ */
+.sheet-wrap {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r-lg); overflow: hidden; box-shadow: var(--shadow-sm);
+}
+.sheet { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13px; }
+.sheet th, .sheet td {
+  padding: 9px 10px; text-align: left; vertical-align: top;
+  overflow-wrap: anywhere; word-break: normal; border-bottom: 1px solid var(--border);
+}
+.sheet td + td, .sheet th + th { border-left: 1px solid var(--border); }
+.sheet thead th {
+  overflow-wrap: normal;
+  background: var(--surface-2); font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--text-soft); font-weight: 800; vertical-align: middle; position: sticky; top: 0; z-index: 1;
+}
+.sheet thead th[data-sort] { cursor: pointer; user-select: none; }
+.sheet thead th[data-sort]:hover { color: var(--text); }
+.sheet thead th.sort-active { color: var(--accent-dark); }
+.sheet thead th[data-sort-dir="asc"]::after { content: " ▲"; font-size: 9px; }
+.sheet thead th[data-sort-dir="desc"]::after { content: " ▼"; font-size: 9px; }
+.sheet th.num, .sheet td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.sheet tbody tr:last-child td { border-bottom: none; }
+.sheet tbody tr.clickable { cursor: pointer; }
+.sheet tbody tr:hover td { background: #fbf6ee; }
+.sheet .sheet-n {
+  text-align: center; color: var(--text-faint); font-size: 11.5px; font-weight: 700;
+  background: var(--surface-2); font-variant-numeric: tabular-nums;
+}
+.sheet tbody tr:hover td.sheet-n { background: var(--surface-3); }
+.sheet-sub { font-size: 12px; color: var(--text-faint); margin-top: 2px; }
+.sheet-obs { color: var(--text-soft); white-space: pre-line; }
+.sheet-acoes { white-space: nowrap; vertical-align: middle !important; }
+.sheet td.empty { text-align: center; padding: 28px 18px; }
+
+/* ações da linha fora da tabela (ver js/ui/acoes-laterais.js) */
+.sheet-lado { position: relative; padding-right: 44px; }
+body:not(.is-editor) .sheet-lado { padding-right: 0; }
+.sheet-lado-acoes {
+  position: absolute; right: 0; width: 36px; z-index: 3;
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px 0;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: var(--shadow-sm);
+}
+.sheet-lado-acoes[hidden] { display: none !important; }
+.sheet tbody tr.sheet-row--sel td { background: #fbf6ee; }
+.sheet tbody tr.sheet-row--sel td.sheet-n { background: var(--surface-3); box-shadow: inset 3px 0 0 var(--accent); }
+
+/* Parceiros: Pausar/Reativar aparece no lugar do status, no hover */
+.status-acao { display: inline-grid; }
+.status-acao > * { grid-area: 1 / 1; justify-self: start; align-self: center; }
+.status-acao-btn {
+  visibility: hidden; border: none; border-radius: 999px; padding: 3px 10px;
+  font: inherit; font-size: 11.5px; font-weight: 800; cursor: pointer; white-space: nowrap;
+}
+.status-acao-btn--reativar { background: var(--accent); color: #fff; }
+.status-acao-btn--pausar { background: var(--c-amber-bg); color: var(--c-amber-fg); }
+body.is-editor .status-acao:hover .status-acao-btn { visibility: visible; }
+body.is-editor .status-acao:hover .status-acao-badge { visibility: hidden; }
+
+/* Prioridade (Prospecção) */
+.prio-select {
+  width: 100%; border: 1px solid var(--border); border-radius: 999px; padding: 4px 2px 4px 8px;
+  font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; background: var(--surface);
+}
+.prio-select:disabled { cursor: default; opacity: 1; }
+.prio--alto  { background: var(--c-red-bg);   color: var(--c-red-fg);   border-color: transparent; }
+.prio--medio { background: var(--c-amber-bg); color: var(--c-amber-fg); border-color: transparent; }
+.prio--baixo { background: var(--c-gray-bg);  color: var(--c-gray-fg);  border-color: transparent; }
+.prio--vazio { color: var(--text-faint); }
+
+/* Cupons: "Diversos" / "Campanha" com detalhes no hover */
+.dono-hover { cursor: help; border-bottom: 1px dotted var(--text-faint); font-weight: 600; }
+.dono-hover--campanha { color: var(--c-violet-fg); border-bottom-color: var(--c-violet-fg); }
+#viz-tip-cupons { white-space: normal; max-width: 340px; }
+
+/* ============================================================
+   Equipe — caderno com divisórias (uma por loja + CRM), um bloco por
+   pessoa com uma linha por demanda (ver js/views/equipe.js)
+   ============================================================ */
+.caderno-salvo { font-size: 12.5px; align-self: flex-end; min-height: 18px; }
+.caderno { --pauta: 30px; }
+.caderno-abas { display: flex; gap: 4px; flex-wrap: wrap; align-items: flex-end; padding-left: 18px; position: relative; z-index: 1; }
+.caderno-aba-col { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+.caderno-aba-col--crm { margin-left: 12px; }
+/* balão acima da divisória: quem tem demanda pendente naquela loja */
+.caderno-balao {
+  position: relative; display: inline-flex; flex-wrap: wrap; gap: 3px 8px; max-width: 190px;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: 10px;
+  padding: 3px 8px; font-size: 11px; font-weight: 700; color: var(--text-soft); margin-left: 8px;
+  box-shadow: var(--shadow-sm);
+}
+.caderno-balao::after {
+  content: ""; position: absolute; left: 14px; bottom: -5px; width: 8px; height: 8px;
+  background: var(--surface); border-right: 1px solid var(--border-strong); border-bottom: 1px solid var(--border-strong);
+  transform: rotate(45deg);
+}
+.caderno-balao--vazio { visibility: hidden; }
+.caderno-balao--vazio::before { content: "·"; }
+.caderno-balao-nome { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.caderno-aba {
+  border: 1px solid var(--border-strong); border-bottom: 0; border-radius: 12px 12px 0 0;
+  background: var(--surface-2); color: var(--text-soft); font: inherit; font-size: 13px; font-weight: 700;
+  padding: 9px 18px 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px;
+  margin-bottom: -1px;
+}
+.caderno-aba:hover { color: var(--text); background: var(--surface-3); }
+.caderno-aba.active { background: var(--surface); color: var(--accent-dark); }
+.caderno-aba-n {
+  font-size: 10.5px; font-weight: 800; background: var(--accent-soft); color: var(--accent-dark);
+  border-radius: 999px; padding: 1px 7px;
+}
+.caderno-pagina {
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: 4px var(--r-lg) var(--r-lg) var(--r-lg);
+  box-shadow: var(--shadow-sm); padding: 22px 28px 26px 0; position: relative;
+}
+.caderno-pagina::before { /* margem vermelha de caderno */
+  content: ""; position: absolute; top: 0; bottom: 0; left: 150px; width: 1px; background: #e7b4ae;
+}
+.caderno-titulo {
+  font-family: var(--font-display); font-weight: 400; font-size: 22px; color: var(--accent-dark);
+  padding-left: 168px; margin-bottom: 14px;
+}
+.caderno-linha { display: flex; align-items: flex-start; border-top: 1px solid var(--border); padding: 4px 0; }
+.caderno-linha:last-of-type { border-bottom: 1px solid var(--border); }
+.caderno-nome {
+  flex: 0 0 150px; padding: 0 12px 0 22px; line-height: var(--pauta);
+  font-weight: 800; font-size: 13.5px; color: var(--text); display: flex; align-items: center; gap: 6px;
+}
+.caderno-nome-btn {
+  border: 0; background: transparent; font: inherit; font-weight: 800; color: inherit; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; margin-left: -6px; border-radius: 6px; text-align: left;
+}
+.caderno-nome-btn:hover { background: var(--surface-2); text-decoration: underline dotted; }
+.cad-add-membro-wrap { padding: 8px 0 0 16px; }
+.cad-add-membro {
+  border: 1px dashed var(--border-strong); background: transparent; border-radius: 999px; cursor: pointer;
+  font: inherit; font-size: 11.5px; font-weight: 700; color: var(--text-soft); padding: 3px 10px;
+}
+.cad-add-membro:hover { color: var(--accent-dark); border-color: var(--accent); }
+.cad-cores { display: flex; gap: 6px; flex-wrap: wrap; }
+.cad-cor { cursor: pointer; display: inline-flex; padding: 6px; border-radius: 999px; border: 2px solid transparent; }
+.cad-cor input { position: absolute; opacity: 0; pointer-events: none; }
+.cad-cor .pp-cor-dot { width: 18px; height: 18px; margin: 0; }
+.cad-cor:has(input:checked) { border-color: var(--text); }
+.cad-itens { flex: 1; min-width: 0; padding-left: 14px; }
+.cad-item { display: flex; align-items: flex-start; gap: 8px; border-bottom: 1px solid #efe4d3; }
+.cad-item:last-child { border-bottom: 0; }
+.cad-check, .cad-check-vazio { flex: 0 0 16px; width: 16px; height: 16px; margin-top: 7px; accent-color: var(--accent); cursor: pointer; }
+.caderno-texto {
+  flex: 1; min-width: 0; border: 0; outline: none; resize: none; overflow: hidden; background: transparent;
+  font: inherit; font-size: 14px; color: var(--text); line-height: 20px; padding: 5px 0; min-height: var(--pauta);
+}
+.caderno-texto:focus { background: #fffaf1; }
+.caderno-texto::placeholder { color: var(--text-faint); }
+.cad-item--feito .cad-texto { text-decoration: line-through; color: var(--text-faint); }
+.cad-data {
+  flex: 0 0 auto; margin-top: 4px; border: 1px dashed var(--border-strong); background: transparent; border-radius: 999px;
+  font: inherit; font-size: 11.5px; font-weight: 700; color: var(--text-faint); padding: 2px 9px; cursor: pointer; white-space: nowrap;
+}
+.cad-data--ok { border-style: solid; color: var(--c-blue-fg); background: var(--c-blue-bg); border-color: transparent; }
+.cad-item--atrasada .cad-data--ok { color: var(--c-red-fg); background: var(--c-red-bg); }
+.cad-item--feito .cad-data--ok { color: var(--text-faint); background: var(--surface-2); }
+.cad-data:disabled { cursor: default; }
+.cad-item:not(:hover):not(:focus-within) .cad-data:not(.cad-data--ok) { opacity: 0; }
+.cad-arquivar {
+  flex: 0 0 auto; margin-top: 4px; border: 0; border-radius: 999px; padding: 2px 10px; cursor: pointer;
+  font: inherit; font-size: 11.5px; font-weight: 800; background: var(--accent); color: #fff;
+}
+.cad-pop {
+  position: absolute; z-index: 60; width: 250px; background: var(--surface); border: 1px solid var(--border-strong);
+  border-radius: 14px; box-shadow: var(--shadow-md, 0 8px 24px rgba(0,0,0,0.12)); padding: 12px; display: flex; flex-direction: column; gap: 10px;
+}
+.cad-pop-modos { height: 34px; align-self: flex-start; }
+.cad-pop-modos button { padding: 0 12px; font-size: 12.5px; }
+.cad-pop-campo { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; color: var(--text-soft); }
+.cad-pop-campo[hidden] { display: none; }
+.cad-pop-acoes { display: flex; justify-content: space-between; }
+/* Arquivados (pé da página, expansível) */
+.cad-arq { margin: 16px 0 0 164px; }
+.cad-arq-toggle {
+  border: 0; background: transparent; cursor: pointer; font: inherit; font-size: 13px; font-weight: 800;
+  color: var(--text-soft); display: inline-flex; align-items: center; gap: 6px; padding: 4px 0;
+}
+.cad-arq-toggle:hover { color: var(--text); }
+.cad-arq-lista { margin-top: 6px; border-top: 1px solid var(--border); }
+.cad-arq-item { display: flex; align-items: baseline; gap: 12px; padding: 7px 0; border-bottom: 1px solid #efe4d3; font-size: 13px; }
+.cad-arq-quem { flex: 0 0 70px; font-weight: 700; color: var(--text-soft); display: inline-flex; align-items: center; gap: 4px; }
+.cad-arq-texto { flex: 1; min-width: 0; text-decoration: line-through; color: var(--text-faint); white-space: pre-line; }
+.cad-arq-datas { flex: 0 0 auto; font-size: 11.5px; color: var(--text-faint); }
+.cad-restaurar { border: 0; background: transparent; cursor: pointer; font: inherit; font-size: 11.5px; font-weight: 700; color: var(--accent-dark); text-decoration: underline; }
+@media (max-width: 640px) {
+  .caderno-pagina { padding-right: 14px; }
+  .caderno-pagina::before { display: none; }
+  .caderno-titulo { padding-left: 16px; }
+  .caderno-linha { flex-direction: column; }
+  .caderno-nome { flex: none; padding-left: 16px; }
+  .cad-itens { width: 100%; padding: 0 0 0 16px; }
+  .cad-arq { margin-left: 16px; }
+  .cad-arq-item { flex-wrap: wrap; }
+}

@@ -69,6 +69,14 @@ export async function renderKanbanPipeline(app) {
 
   let filtroTipo = "Todos";
   let filtroDias = "0";
+  // coluna recolhida: por padrão, toda coluna sem nenhum parceiro (conta
+  // o total do estágio, sem filtro); o ◂/▸ de cada coluna sobrepõe isso
+  // enquanto a tela estiver aberta. O nó correspondente do funil de
+  // cima encolhe junto, pra continuar alinhado com a coluna.
+  const recolhidaManual = new Map();
+  const recolhida = (stage) => recolhidaManual.has(stage)
+    ? recolhidaManual.get(stage)
+    : !todosCards.some((p) => p.stage === stage);
 
   const tiposDisponiveis = ["Todos", ...new Set(
     todosCards.map((p) => (p.type || "").trim()).filter(Boolean)
@@ -102,7 +110,8 @@ export async function renderKanbanPipeline(app) {
   // reconta em cima de todosCards (a mesma lista que o drag muda),
   // pra não depender de partners/parceiros ficarem sincronizados à parte.
   function desenharProgresso() {
-    progressoWrap.innerHTML = funilProgressoHtml(todosCards, parceirosComUso);
+    progressoWrap.innerHTML = funilProgressoHtml(todosCards, parceirosComUso, recolhida);
+    if (typeof alinharLarguras === "function" && board.childElementCount) alinharLarguras();
   }
   desenharProgresso();
 
@@ -115,19 +124,49 @@ export async function renderKanbanPipeline(app) {
       return okTipo && okDias;
     });
 
-    board.innerHTML = STAGES.map((s) => {
-      const doEstagio = filtrados.filter((p) => p.stage === s.valor)
-        .sort((a, b) => (a.name || "").localeCompare(b.name || "", "pt-BR"));
-      return `<div class="funil-col">
+    const colunaHtml = (s, doEstagio) => `<div class="funil-col">
         <div class="funil-col-head">
           <span>${esc(s.label)}</span>
-          <span class="funil-col-count">${doEstagio.length}</span>
+          <span style="display:inline-flex;align-items:center;gap:6px">
+            <span class="funil-col-count">${doEstagio.length}</span>
+            <button type="button" class="funil-col-toggle" data-alternar="${s.valor}" title="Recolher" aria-label="Recolher ${esc(s.label)}">◂</button>
+          </span>
         </div>
         <div class="funil-col-body" data-stage="${s.valor}">
           ${doEstagio.length ? doEstagio.map(cardHtml).join("") : `<div class="empty">Nenhum parceiro.</div>`}
         </div>
       </div>`;
+    // recolhida = faixa horizontal com o nome inteiro; recolhidas vizinhas
+    // ficam empilhadas na mesma "coluna" estreita. Continua sendo alvo de
+    // soltar (drop): a faixa inteira é o .funil-col-body daquele estágio.
+    const recolhidaHtml = (s, doEstagio) => `<div class="funil-col funil-col--recolhida">
+        <div class="funil-col-body funil-col-body--recolhida" data-stage="${s.valor}" data-alternar="${s.valor}" title="Expandir ${esc(s.label)}" role="button" tabindex="0">
+          <span class="funil-col-toggle" aria-hidden="true">▸</span>
+          <span class="funil-col-nome">${esc(s.label)}</span>
+          <span class="funil-col-count">${doEstagio.length}</span>
+        </div>
+      </div>`;
+    board.innerHTML = segmentos(STAGES, recolhida).map((seg, i) => {
+      const doEstagio = (s) => filtrados.filter((p) => p.stage === s.valor)
+        .sort((a, b) => (a.name || "").localeCompare(b.name || "", "pt-BR"));
+      return seg.recolhidas
+        ? `<div class="funil-col-pilha" data-seg="${i}">${seg.itens.map((s) => recolhidaHtml(s, doEstagio(s))).join("")}</div>`
+        : colunaHtml(seg.itens[0], doEstagio(seg.itens[0]));
     }).join("");
+    alinharLarguras();
+  }
+  // a pilha de recolhidas e o grupo de ícones correspondente lá em cima
+  // ficam com a MESMA largura (a maior das duas), pra tudo seguir alinhado
+  function alinharLarguras() {
+    board.querySelectorAll(".funil-col-pilha[data-seg]").forEach((pilha) => {
+      const grupo = progressoWrap.querySelector(`.fp-grupo[data-seg="${pilha.dataset.seg}"]`);
+      if (!grupo) return;
+      pilha.style.flexBasis = grupo.style.flexBasis = "auto";
+      pilha.style.width = grupo.style.width = "max-content";
+      const w = Math.ceil(Math.max(pilha.getBoundingClientRect().width, grupo.getBoundingClientRect().width));
+      pilha.style.width = grupo.style.width = "";
+      pilha.style.flexBasis = grupo.style.flexBasis = `${w}px`;
+    });
   }
   desenharBoard();
 
@@ -147,6 +186,13 @@ export async function renderKanbanPipeline(app) {
      funcionando: dragstart só marca a intenção de arrastar, o clique
      em si dispara normalmente no dragend/click do mouse parado). ---------- */
   board.addEventListener("click", (e) => {
+    const alt = e.target.closest("[data-alternar]");
+    if (alt) {
+      recolhidaManual.set(alt.dataset.alternar, !recolhida(alt.dataset.alternar));
+      desenharBoard();
+      desenharProgresso();
+      return;
+    }
     const card = e.target.closest(".funil-card");
     if (!card) return;
     location.hash = `#/parceiro/${card.dataset.id}`;
@@ -243,7 +289,21 @@ const ESTAGIOS_FUNIL = [
 // parceirosComUso: Set de ids com pelo menos 1 uso na Base de dados —
 // vira só uma marca de KPI grudada no nó "Ativos" (não some do total
 // de Ativos, não é um nó próprio do funil)
-function funilProgressoHtml(todosCards, parceirosComUso) {
+// estágios em sequência: cada um expandido sozinho, ou um bloco de
+// recolhidos vizinhos (que viram uma pilha no quadro e um grupo de
+// ícones menores, lado a lado, no funil de cima)
+function segmentos(lista, recolhida) {
+  const segs = [];
+  for (const s of lista) {
+    const rec = recolhida(s.valor);
+    const ult = segs[segs.length - 1];
+    if (rec && ult?.recolhidas) ult.itens.push(s);
+    else segs.push({ recolhidas: rec, itens: [s] });
+  }
+  return segs;
+}
+
+function funilProgressoHtml(todosCards, parceirosComUso, recolhida = () => false) {
   const numeros = {
     lead: todosCards.filter((p) => p.stage === "lead").length,
     negociacao: todosCards.filter((p) => p.stage === "negociacao").length,
@@ -251,15 +311,23 @@ function funilProgressoHtml(todosCards, parceirosComUso) {
     perdido: todosCards.filter((p) => p.stage === "perdido").length,
   };
   const usados = todosCards.filter((p) => p.stage === "ativo" && parceirosComUso.has(p.id)).length;
+  const icone = (e) => `<div class="fp-icone fp-icone--${e.cor}"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${e.icone}</svg></div>`;
   return `<div class="funil-progresso">
-    ${ESTAGIOS_FUNIL.map((e, i) => `
+    ${segmentos(ESTAGIOS_FUNIL, recolhida).map((seg, i) => `
       ${i > 0 ? `<div class="fp-seta">→</div>` : ""}
-      <div class="fp-no">
-        <div class="fp-icone fp-icone--${e.cor}"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${e.icone}</svg></div>
-        <div class="fp-label fp-label--${e.cor}">${esc(e.label.toUpperCase())}</div>
-        <div class="fp-numero fp-numero--${e.cor}">${numeros[e.valor]}</div>
-        ${e.valor === "ativo" ? `<div class="fp-kpi fp-kpi--blue" title="Parceiros ativos com pelo menos 1 uso já registrado na Base de dados">${usados} usados</div>` : ""}
-      </div>
+      ${seg.recolhidas
+        ? `<div class="fp-grupo" data-seg="${i}">${seg.itens.map((e, j) => `
+            ${j > 0 ? `<span class="fp-seta-mini">→</span>` : ""}
+            <div class="fp-mini" title="${esc(e.label)}: ${numeros[e.valor]}">
+              ${icone(e)}
+              <div class="fp-numero fp-numero--${e.cor}">${numeros[e.valor]}</div>
+            </div>`).join("")}</div>`
+        : seg.itens.map((e) => `<div class="fp-no" title="${esc(e.label)}">
+            ${icone(e)}
+            <div class="fp-label fp-label--${e.cor}">${esc(e.label.toUpperCase())}</div>
+            <div class="fp-numero fp-numero--${e.cor}">${numeros[e.valor]}</div>
+            ${e.valor === "ativo" ? `<div class="fp-kpi fp-kpi--blue" title="Parceiros ativos com pelo menos 1 uso já registrado na Base de dados">${usados} usados</div>` : ""}
+          </div>`).join("")}
     `).join("")}
   </div>`;
 }

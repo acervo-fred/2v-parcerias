@@ -12,6 +12,8 @@ import { renderDashboard } from "./views/dashboard.js";
 import { renderBackup } from "./views/backup.js";
 import { renderAcessos } from "./views/acessos.js";
 import { renderEquipe } from "./views/equipe.js";
+import { renderCampanhas } from "./views/campanhas.js";
+import { store } from "./data/store.js";
 import { initLojaSwitcher } from "./ui/loja-switcher.js";
 import { esc } from "./ui/dom.js";
 import { onAuthChange, loginComGoogle, logout } from "./data/auth.js";
@@ -62,9 +64,17 @@ async function router() {
         setActiveNav("prospeccao");
         await renderProspeccao(app);
         break;
-      case "parceiro":
+      case "parceiro": {
+        // campanha não tem ficha de negócio — vai pra tela de Campanhas
+        const doc = await store.getParceiro(param);
+        if (doc?.ehCampanha) { location.replace(location.pathname + "#/campanhas"); return; }
         setActiveNav("parceiros");
         await renderFichaParceiro(app, param);
+        break;
+      }
+      case "campanhas":
+        setActiveNav("campanhas");
+        await renderCampanhas(app);
         break;
       case "cupons":
         setActiveNav("cupons");

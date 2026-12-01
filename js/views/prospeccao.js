@@ -10,12 +10,20 @@
    precisa esperar o card avançar no Kanban.
 
    "Ver parceiro →" aparece pra registros já fechados (ehParceiro=true);
-   clicar em qualquer outro ponto da linha leva pra página do negócio. */
+   clicar em qualquer outro ponto da linha leva pra página do negócio.
+
+   Formato de planilha: coluna numerada, colunas ordenáveis pelo
+   cabeçalho, texto quebrando linha (a tabela não alarga) e Prioridade
+   (Baixo/Médio/Alto, campo `prioridade`) editável direto na linha. */
 
 import { store } from "../data/store.js";
 import { esc } from "../ui/dom.js";
 import { badge } from "../ui/badges.js";
+import { usuarioAtual } from "../data/auth.js";
+
+export const PRIORIDADES = ["Baixo", "Médio", "Alto"];
 import { abrirNovoProspecto, abrirFecharParceria } from "./cadastros.js";
+import { acoesLaterais } from "../ui/acoes-laterais.js";
 import { geocodeEndereco, geocodeEnderecoEstruturado, distanciaMetros, formatarDistancia } from "../util/geocoding.js";
 
 export async function renderProspeccao(app) {
@@ -26,6 +34,8 @@ export async function renderProspeccao(app) {
   const lojaComMapa = !!(loja?.lat != null && loja?.lng != null);
 
   let busca = "";
+  const ordem = { chave: "empresa", dir: "asc" };
+  const podeEditar = !!usuarioAtual();
 
   app.innerHTML = `
     <div class="page-head">
@@ -43,52 +53,138 @@ export async function renderProspeccao(app) {
       : `<div class="chart-card" style="margin-bottom:16px"><div id="prospeccao-mapa-aviso" class="muted">Defina o endereço da loja em <a href="#/backup">Backup e dados → Editar lojas</a> pra habilitar o mapa de prospecção.</div></div>`}
 
     <div class="toolbar" style="margin-bottom:16px">
-      <input class="input" id="busca" type="search" placeholder="Buscar por nome, local ou responsável…" />
+      <input class="input" id="busca" type="search" placeholder="Buscar por empresa, endereço, responsável, contato ou observação…" style="flex:1" />
     </div>
 
-    <div class="list-card" id="lista"></div>
+    <div class="sheet-wrap">
+      <table class="sheet" id="tabela-prospeccao">
+        <colgroup>
+          <col style="width:40px"><col style="width:9%"><col style="width:8%"><col style="width:12%">
+          <col style="width:10%"><col style="width:10%"><col style="width:11%"><col style="width:100px">
+          <col><col style="width:134px">
+        </colgroup>
+        <thead>
+          <tr>
+            <th class="sheet-n">#</th>
+            <th data-sort="tipo">Tipo</th>
+            <th data-sort="perfil">Perfil/<wbr>Segmento</th>
+            <th data-sort="empresa">Empresa</th>
+            <th data-sort="responsavel">Responsável</th>
+            <th data-sort="contato">Contato</th>
+            <th data-sort="endereco">Endereço</th>
+            <th data-sort="prioridade">Prioridade</th>
+            <th data-sort="obs">Observações</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="lista"></tbody>
+      </table>
+    </div>
   `;
 
   const lista = app.querySelector("#lista");
   const porId = Object.fromEntries(negocios.map((p) => [p.id, p]));
+  const lado = acoesLaterais(app.querySelector(".sheet-wrap"), lista, {
+    botoes: [
+      { acao: "editar", icone: "✎", titulo: "Editar" },
+      { acao: "excluir", icone: "🗑", titulo: "Excluir", perigo: true },
+    ],
+    onAcao: async (acao, id) => {
+      const p = porId[id];
+      if (!p) return;
+      if (acao === "editar") return abrirNovoProspecto(p);
+      if (acao === "excluir") {
+        if (!confirm(`Excluir "${p.nome}" da prospecção?`)) return;
+        await store.removeParceiro(p.id);
+        window.dispatchEvent(new CustomEvent("data-changed"));
+      }
+    },
+  });
+
+  function valorOrdem(p) {
+    switch (ordem.chave) {
+      case "tipo": return (p.tipo || "").toLowerCase();
+      case "perfil": return (p.tipoDetalhe || "").toLowerCase();
+      case "empresa": return (p.nome || "").toLowerCase();
+      case "responsavel": return (p.responsavel || "").toLowerCase();
+      case "contato": return (p.contato || "").toLowerCase();
+      case "endereco": return (p.local || "").toLowerCase();
+      case "prioridade": return p.prioridade ? String(PRIORIDADES.indexOf(p.prioridade)) : "";
+      case "obs": return (p.observacoes || "").toLowerCase();
+      default: return "";
+    }
+  }
 
   function desenhar() {
     const termo = busca.trim().toLowerCase();
+    const mul = ordem.dir === "asc" ? 1 : -1;
     const arr = negocios.filter((p) => !termo
-      || p.nome.toLowerCase().includes(termo)
+      || (p.nome || "").toLowerCase().includes(termo)
       || (p.local || "").toLowerCase().includes(termo)
       || (p.responsavel || "").toLowerCase().includes(termo)
       || (p.contato || "").toLowerCase().includes(termo)
-    ).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+      || (p.observacoes || "").toLowerCase().includes(termo)
+      || (p.tipoDetalhe || "").toLowerCase().includes(termo)
+    ).sort((a, b) => {
+      const va = valorOrdem(a), vb = valorOrdem(b);
+      // vazios sempre no fim, em qualquer direção
+      if (!va !== !vb) return va ? -1 : 1;
+      return va.localeCompare(vb, "pt-BR") * mul || (a.nome || "").localeCompare(b.nome || "", "pt-BR");
+    });
 
+    lado.limpar();
     lista.innerHTML = arr.length
-      ? arr.map((p) => row(p, partnersById, loja)).join("")
-      : `<div class="empty">Nenhum negócio encontrado.</div>`;
+      ? arr.map((p, i) => row(p, i + 1, partnersById, loja, podeEditar)).join("")
+      : `<tr><td colspan="10" class="empty">Nenhum negócio encontrado.</td></tr>`;
 
     app.querySelector("#contador").textContent = `${arr.length} negócios`;
+    app.querySelectorAll("#tabela-prospeccao th[data-sort]").forEach((th) => {
+      th.classList.toggle("sort-active", th.dataset.sort === ordem.chave);
+      th.dataset.sortDir = th.dataset.sort === ordem.chave ? ordem.dir : "";
+    });
   }
   desenhar();
 
   app.querySelector("#busca").addEventListener("input", (e) => { busca = e.target.value; desenhar(); });
+  app.querySelector("#tabela-prospeccao thead").addEventListener("click", (e) => {
+    const th = e.target.closest("th[data-sort]");
+    if (!th) return;
+    if (ordem.chave === th.dataset.sort) ordem.dir = ordem.dir === "asc" ? "desc" : "asc";
+    // prioridade começa do Alto
+    else { ordem.chave = th.dataset.sort; ordem.dir = th.dataset.sort === "prioridade" ? "desc" : "asc"; }
+    desenhar();
+  });
+  lista.addEventListener("change", async (e) => {
+    const sel = e.target.closest(".prio-select");
+    if (!sel) return;
+    const p = porId[sel.dataset.id];
+    if (!p) return;
+    const anterior = p.prioridade || "";
+    p.prioridade = sel.value;
+    sel.className = `prio-select prio--${prioClasse(sel.value)}`;
+    try {
+      await store.updateParceiro(p.id, { prioridade: sel.value });
+    } catch (err) {
+      p.prioridade = anterior;
+      sel.value = anterior;
+      sel.className = `prio-select prio--${prioClasse(anterior)}`;
+      throw err;
+    }
+  });
 
   app.querySelector(".page-head .toolbar").addEventListener("click", (e) => {
     if (e.target.closest("[data-act='novo']")) abrirNovoProspecto();
   });
 
   lista.addEventListener("click", async (e) => {
+    if (e.target.closest(".prio-select")) return;
     const id = e.target.closest("[data-id]")?.dataset.id;
     if (!id) return;
     const p = porId[id];
     if (!p) return;
     const action = e.target.dataset.action;
-    if (action === "editar") return abrirNovoProspecto(p);
     if (action === "fechar") return abrirFecharParceria(p);
-    if (action === "excluir") {
-      if (!confirm(`Excluir "${p.nome}" da prospecção?`)) return;
-      await store.removeParceiro(p.id);
-      window.dispatchEvent(new CustomEvent("data-changed"));
-      return;
-    }
+    if (e.target.closest("a")) return;
     location.hash = `#/parceiro/${id}`;
   });
 
@@ -148,11 +244,11 @@ function inicializarMapa(loja, negocios, desenhar) {
   })();
 }
 
-function row(p, partnersById, loja) {
-  const partes = [p.tipo, p.tipoDetalhe, p.local, p.responsavel, p.contato].filter(Boolean);
-  if (loja?.lat != null && loja?.lng != null && p.lat != null && p.lng != null) {
-    partes.push(formatarDistancia(distanciaMetros(loja.lat, loja.lng, p.lat, p.lng)));
-  }
+function prioClasse(v) {
+  return { Baixo: "baixo", "Médio": "medio", Alto: "alto" }[v] || "vazio";
+}
+
+function row(p, n, partnersById, loja, podeEditar) {
   const stage = partnersById[p.id]?.stage;
   const acao = p.ehParceiro
     ? `<a class="btn btn-sm btn-ghost" href="#/parceiro/${esc(p.id)}">Ver parceiro →</a>`
@@ -160,16 +256,25 @@ function row(p, partnersById, loja) {
   const statusBadge = !p.ehParceiro && stage === "negociacao" ? badge("Em contato", "amber")
     : !p.ehParceiro && stage === "perdido" ? badge("Perdido", "red")
     : "";
-  return `<div class="list-row" data-id="${esc(p.id)}">
-    <div class="lr-main">
-      <div class="lr-title">${esc(p.nome)} ${statusBadge}</div>
-      <div class="lr-sub">${esc(partes.join(" · "))}</div>
-      ${p.observacoes ? `<div class="lr-sub">${esc(p.observacoes)}</div>` : ""}
-    </div>
-    ${acao}
-    <span class="lr-actions edit-only">
-      <button class="icon-btn" data-action="editar" data-id="${esc(p.id)}" title="Editar">✎</button>
-      <button class="icon-btn danger" data-action="excluir" data-id="${esc(p.id)}" title="Excluir">🗑</button>
-    </span>
-  </div>`;
+  const dist = loja?.lat != null && loja?.lng != null && p.lat != null && p.lng != null
+    ? formatarDistancia(distanciaMetros(loja.lat, loja.lng, p.lat, p.lng)) : "";
+  const prio = p.prioridade || "";
+  const vazio = `<span class="pr-col-vazio">—</span>`;
+  return `<tr class="sheet-row clickable" data-id="${esc(p.id)}">
+    <td class="sheet-n">${n}</td>
+    <td>${p.tipo ? esc(p.tipo) : vazio}</td>
+    <td>${p.tipoDetalhe ? esc(p.tipoDetalhe) : vazio}</td>
+    <td><strong>${esc(p.nome)}</strong>${statusBadge ? `<div style="margin-top:3px">${statusBadge}</div>` : ""}</td>
+    <td>${p.responsavel ? esc(p.responsavel) : vazio}</td>
+    <td>${p.contato ? esc(p.contato) : vazio}</td>
+    <td>${p.local ? esc(p.local) : vazio}${dist ? `<div class="sheet-sub">${esc(dist)}</div>` : ""}</td>
+    <td>
+      <select class="prio-select prio--${prioClasse(prio)}" data-id="${esc(p.id)}" ${podeEditar ? "" : "disabled"} aria-label="Prioridade">
+        <option value="" ${prio ? "" : "selected"}>—</option>
+        ${PRIORIDADES.map((v) => `<option value="${v}" ${v === prio ? "selected" : ""}>${v}</option>`).join("")}
+      </select>
+    </td>
+    <td class="sheet-obs">${esc(p.observacoes || "")}</td>
+    <td class="sheet-acoes">${acao}</td>
+  </tr>`;
 }

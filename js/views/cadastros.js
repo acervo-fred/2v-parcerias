@@ -70,6 +70,7 @@ export async function abrirNovoProspecto(existente = null) {
         ${fieldText("responsavel", "Responsável", { value: p.responsavel || "", placeholder: "Nome de contato" })}
         ${fieldText("contato", "Contato", { value: p.contato || "", placeholder: "Telefone ou e-mail" })}
       </div>
+      ${fieldSelect("prioridade", "Prioridade", ["—", "Baixo", "Médio", "Alto"], { value: p.prioridade || "—" })}
       ${fieldTextarea("observacoes", "Observações", { value: p.observacoes || "", placeholder: "Contexto, indicação, próximos passos…" })}
     `,
     onMount: (form) => wireCamposEndereco(form, bairroRef),
@@ -84,6 +85,7 @@ export async function abrirNovoProspecto(existente = null) {
         local, enderecoRua: rua, enderecoNumero: numero, enderecoCep: cep, enderecoBairro: bairro,
         responsavel: readValue(form, "responsavel"),
         contato: readValue(form, "contato"),
+        prioridade: readValue(form, "prioridade") === "—" ? "" : readValue(form, "prioridade"),
         observacoes: readValue(form, "observacoes"),
       };
       if (ed) {
@@ -177,9 +179,9 @@ export async function abrirCupomDoParceiro(parceiro, cuponsIrmaos, grupos, lista
         ${fieldText("dataVencimento", "Vencimento", { type: "date", value: parceiro.dataVencimento || "" })}
       </div>
       <div class="field">
-        <label for="f_grupoCupom">Grupo</label>
+        <label for="f_grupoCupom">Ativação</label>
         <select id="f_grupoCupom" name="grupoCupom">
-          <option value="">Sem grupo</option>
+          <option value="">Sem ativação</option>
           ${grupos.map((g) => `<option value="${g.numero}" ${String(parceiro.grupoCupom || "") === String(g.numero) ? "selected" : ""}>${esc(g.nome)}</option>`).join("")}
         </select>
       </div>

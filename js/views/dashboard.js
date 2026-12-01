@@ -27,6 +27,7 @@ import { store } from "../data/store.js";
 import { esc, formatMoeda } from "../ui/dom.js";
 import { lancamentoNoPeriodo, dedupLancamentos, inicioSemanaISO, fimSemanaISO, chaveSemana, rotuloSemanaCurto, chaveMes, rotuloMesCurto, lancamentosNoPeriodoRateados, distribuirPorChave } from "../util/periodo.js";
 import { agruparParceirosPorCupom, chaveCupom, cupomEm50, periodos50 } from "../util/cupom.js";
+import { criarSeletorPeriodo, rangePeriodo } from "../ui/seletor-periodo.js";
 
 const MES_NOMES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const TOP_N_CUPONS = 8;
@@ -65,11 +66,15 @@ export async function renderDashboard(app) {
   // recarregar (trocar De/Até no topo não reseta a escolha manual)
   let diasPerdidosManual = null;
 
-  // navegação de período do topo: deslocamento a partir de hoje
-  // (semana: 0 = esta, -1 = passada; mês: 0 = este, -1 = passado).
-  // Default da página = semana passada (a última fechada/lançada).
-  const navPeriodo = { ativo: "semana", semana: -1, mes: 0 };
-  const [deInicial, ateInicial] = rangeNavegacao("semana", navPeriodo.semana);
+  // período do topo: um seletor só (Semanal/Mensal/Anual/Total/Período,
+  // ver js/ui/seletor-periodo.js). Default = semana passada (a última
+  // fechada/lançada).
+  const [deInicial, ateInicial] = rangePeriodo("semana", -1);
+  let periodoSel = { de: deInicial, ate: ateInicial };
+  // escopo dos cupons: "parceiros" | "campanhas" | "todas" — campanhas
+  // são parceiros com ehCampanha=true (ver js/views/campanhas.js).
+  // Lançamentos sem parceiro (faturamento da loja) valem em todos.
+  let escopo = "parceiros";
 
   // estado da tabela de ranking (sobrevive a trocas de filtro/período)
   const tabelaState = { sortKey: "fat", sortDir: "desc", busca: "" };
@@ -84,17 +89,16 @@ export async function renderDashboard(app) {
       <div><h1 class="page-title">Desempenho dos cupons 2V${lojaAtual ? ` - ${esc(lojaAtual.nome)}` : ""}</h1></div>
     </div>
 
-    <div class="filter-row" id="presets" style="margin-bottom:14px; align-items:flex-end">
-      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center">
-        ${navPeriodoHtml("semana")}
-        ${navPeriodoHtml("mes")}
-        <button class="chip" data-preset="tudo">Tudo</button>
-        <select class="input select-compact" id="f-tipo" style="width:auto; max-width:190px" title="Segmento">
-          ${tiposFiltro.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("")}
-        </select>
+    <div class="filter-row" id="presets" style="margin-bottom:14px; align-items:center; gap:14px">
+      <div id="seletor-periodo"></div>
+      <div class="seg-toggle" id="escopo-cupons" role="tablist" aria-label="Quais cupons">
+        <button type="button" class="active" data-escopo="parceiros">Parceiros</button>
+        <button type="button" data-escopo="campanhas">Campanhas</button>
+        <button type="button" data-escopo="todas">Todas</button>
       </div>
-      <div class="field" style="margin-bottom:0"><label>De</label><input class="input" type="date" id="f-de" value="${deInicial}"></div>
-      <div class="field" style="margin-bottom:0"><label>Até</label><input class="input" type="date" id="f-ate" value="${ateInicial}"></div>
+      <select class="input select-compact" id="f-tipo" style="width:auto; max-width:190px; height:var(--ctl-h)" title="Segmento">
+        ${tiposFiltro.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("")}
+      </select>
     </div>
     <div class="muted" id="comparacao-nota" style="font-size:12px;margin-bottom:18px"></div>
 
@@ -213,10 +217,12 @@ export async function renderDashboard(app) {
 
   /* ---- filtros: período + dimensões (cupom / tipo) ---- */
   function lerFiltros() {
-    return {
-      de: app.querySelector("#f-de").value,
-      ate: app.querySelector("#f-ate").value,
-    };
+    return { de: periodoSel.de, ate: periodoSel.ate };
+  }
+  function noEscopo(l) {
+    if (!l.parceiroId || escopo === "todas") return true;
+    const ehCampanha = !!porId[l.parceiroId]?.ehCampanha;
+    return escopo === "campanhas" ? ehCampanha : !ehCampanha;
   }
 
   function atualizarPeriodo() {
@@ -231,7 +237,8 @@ export async function renderDashboard(app) {
     const diasPerdidos = diasPerdidosManual ?? DIAS_PERDIDOS_OPCOES[0];
     atualizarSliderPerdidos(diasPerdidos);
 
-    const lancamentosTipo = filtroTipo === "Todos" ? lancamentos : lancamentos.filter((l) => porId[l.parceiroId]?.tipo === filtroTipo);
+    const lancamentosEscopo = lancamentos.filter(noEscopo);
+    const lancamentosTipo = filtroTipo === "Todos" ? lancamentosEscopo : lancamentosEscopo.filter((l) => porId[l.parceiroId]?.tipo === filtroTipo);
     const primeiraDataCupom = primeiraDataPorCupom(lancamentosTipo, chavePorParceiroId);
 
     const doPeriodo = filtrarPeriodo(lancamentosTipo, de, ate);
@@ -239,7 +246,7 @@ export async function renderDashboard(app) {
 
     app.querySelector("#comparacao-nota").textContent = comparavel
       ? `Comparado com o período imediatamente anterior de mesma duração (${formatDataBRlocal(deAnt)} – ${formatDataBRlocal(ateAnt)}).`
-      : `Selecione um período (De/Até) para comparar com o período anterior.`;
+      : `Escolha uma semana, mês, ano ou período para comparar com o período anterior.`;
 
     const kpisDesconto = calcularKpisDesconto(doPeriodo, de, ate, porId, porIdGrupo, chavePorParceiroId, primeiraDataCupom, porChave);
     desenharResumo(app, doPeriodo, doPeriodoAnterior, comparavel, kpisDesconto);
@@ -308,52 +315,20 @@ export async function renderDashboard(app) {
     atualizarPeriodo();
   });
 
-  // marca o seletor ativo e reescreve os rótulos dos navegadores
-  function sincronizarNavPeriodo() {
-    for (const tipo of ["semana", "mes"]) {
-      const nav = app.querySelector(`[data-nav-periodo="${tipo}"]`);
-      nav.classList.toggle("active", navPeriodo.ativo === tipo);
-      const [de, ate] = rangeNavegacao(tipo, navPeriodo[tipo]);
-      nav.querySelector("[data-nav-rotulo]").textContent = rotuloNavegacao(tipo, navPeriodo[tipo]);
-      nav.querySelector("[data-nav-datas]").textContent = tipo === "semana" ? `${dataCurta(de)} – ${dataCurta(ate)}` : "";
-      nav.querySelector('[data-nav="1"]').disabled = navPeriodo[tipo] >= 0; // não navega pro futuro
-    }
-    app.querySelector('[data-preset="tudo"]').classList.toggle("active", navPeriodo.ativo === "tudo");
-  }
-  function aplicarNavPeriodo() {
-    const [de, ate] = navPeriodo.ativo === "tudo" ? ["", ""] : rangeNavegacao(navPeriodo.ativo, navPeriodo[navPeriodo.ativo]);
-    app.querySelector("#f-de").value = de;
-    app.querySelector("#f-ate").value = ate;
-    sincronizarNavPeriodo();
+  criarSeletorPeriodo(app.querySelector("#seletor-periodo"), {
+    inicial: { modo: "semana", offset: -1 },
+    onChange: ({ de, ate }) => { periodoSel = { de, ate }; atualizarPeriodo(); },
+  });
+  app.querySelector("#escopo-cupons").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-escopo]");
+    if (!btn) return;
+    escopo = btn.dataset.escopo;
+    app.querySelectorAll("#escopo-cupons [data-escopo]").forEach((b) => b.classList.toggle("active", b === btn));
     atualizarPeriodo();
-  }
-  sincronizarNavPeriodo();
-  app.querySelector("#presets").addEventListener("click", (e) => {
-    if (e.target.closest('[data-preset="tudo"]')) {
-      navPeriodo.ativo = "tudo";
-      return aplicarNavPeriodo();
-    }
-    const nav = e.target.closest("[data-nav-periodo]");
-    if (!nav) return;
-    const tipo = nav.dataset.navPeriodo;
-    const seta = e.target.closest("[data-nav]");
-    if (seta?.disabled) return;
-    // seta só desloca quando o seletor já está ativo; senão o 1º clique
-    // ativa no período mostrado no rótulo
-    if (seta && navPeriodo.ativo === tipo) navPeriodo[tipo] = Math.min(0, navPeriodo[tipo] + Number(seta.dataset.nav));
-    navPeriodo.ativo = tipo;
-    aplicarNavPeriodo();
   });
   app.querySelector("#f-tipo").addEventListener("change", (e) => {
     filtroTipo = e.target.value;
     atualizarPeriodo();
-  });
-  ["#f-de", "#f-ate"].forEach((sel) => {
-    app.querySelector(sel).addEventListener("change", () => {
-      navPeriodo.ativo = null; // período personalizado
-      sincronizarNavPeriodo();
-      atualizarPeriodo();
-    });
   });
   wireControlesGraficoCupom(app, "fat", graficoFatState, atualizarPeriodo);
   wireControlesGraficoCupom(app, "uso", graficoUsoState, atualizarPeriodo);
@@ -410,44 +385,6 @@ export async function renderDashboard(app) {
   });
 }
 
-/* ---------- período: navegadores "< Semana passada >" / "< Este mês >" ---------- */
-const MESES_LONGOS = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
-function navPeriodoHtml(tipo) {
-  const nome = tipo === "semana" ? "semana" : "mês";
-  return `<div class="nav-periodo" data-nav-periodo="${tipo}">
-    <button type="button" class="nav-periodo-seta" data-nav="-1" title="${tipo === "semana" ? "Semana anterior" : "Mês anterior"}" aria-label="${nome} anterior">‹</button>
-    <button type="button" class="nav-periodo-rotulo"><span data-nav-rotulo></span><span class="nav-periodo-datas" data-nav-datas></span></button>
-    <button type="button" class="nav-periodo-seta" data-nav="1" title="${tipo === "semana" ? "Semana seguinte" : "Mês seguinte"}" aria-label="${nome} seguinte">›</button>
-  </div>`;
-}
-function rangeNavegacao(tipo, offset) {
-  const hoje = new Date();
-  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  if (tipo === "semana") {
-    const ref = new Date(hoje); ref.setDate(ref.getDate() + 7 * offset);
-    return [inicioSemanaISO(ref), fimSemanaISO(ref)];
-  }
-  const ini = new Date(hoje.getFullYear(), hoje.getMonth() + offset, 1);
-  // mês corrente vai só até hoje (como o antigo "Este mês")
-  const fim = offset === 0 ? hoje : new Date(hoje.getFullYear(), hoje.getMonth() + offset + 1, 0);
-  return [iso(ini), iso(fim)];
-}
-function rotuloNavegacao(tipo, offset) {
-  if (tipo === "semana") {
-    if (offset === 0) return "Esta semana";
-    if (offset === -1) return "Semana passada";
-    return `Há ${-offset} semanas`;
-  }
-  if (offset === 0) return "Este mês";
-  if (offset === -1) return "Mês passado";
-  const hoje = new Date();
-  const d = new Date(hoje.getFullYear(), hoje.getMonth() + offset, 1);
-  return `${MESES_LONGOS[d.getMonth()]}${d.getFullYear() !== hoje.getFullYear() ? `/${d.getFullYear()}` : ""}`;
-}
-function dataCurta(iso) {
-  const [, m, d] = iso.split("-");
-  return `${d}/${m}`;
-}
 // range imediatamente anterior, de mesma duração (em dias) que [de, ate]
 function periodoAnterior(de, ate) {
   if (!de || !ate) return ["", ""];
@@ -931,7 +868,7 @@ function desenharTendencias(app, doPeriodo, doPeriodoAnterior, lancamentosTipo, 
     elRetidos.innerHTML = listaPerdidosHtml(perdidos, `Nenhum cupom sem uso há ${diasPerdidos}+ dias.`);
     wireBarDrillDown(elRetidos);
   } else if (!comparavel) {
-    elRetidos.innerHTML = `<div class="empty">Selecione um período (De/Até) pra ver tendências.</div>`;
+    elRetidos.innerHTML = `<div class="empty">Escolha uma semana, mês, ano ou período (não "Total") pra ver tendências.</div>`;
   } else {
     const { retidos } = calcularTendencias(doPeriodo, doPeriodoAnterior, chavePorParceiroId, porChave, primeiraDataCupom, deAnt, ateAnt, porId, porIdGrupo);
     tituloEl.textContent = "Tendências — Retidos";
@@ -942,7 +879,7 @@ function desenharTendencias(app, doPeriodo, doPeriodoAnterior, lancamentosTipo, 
 
   // "Novos" sempre depende do período comparável, independente do modo
   if (!comparavel) {
-    elNovos.innerHTML = `<div class="empty">Selecione um período (De/Até) pra ver tendências.</div>`;
+    elNovos.innerHTML = `<div class="empty">Escolha uma semana, mês, ano ou período (não "Total") pra ver tendências.</div>`;
   } else {
     const { novos } = calcularTendencias(doPeriodo, doPeriodoAnterior, chavePorParceiroId, porChave, primeiraDataCupom, deAnt, ateAnt, porId, porIdGrupo);
     elNovos.innerHTML = listaTendenciaHtml(novos, "Nenhum cupom novo nesse período.", grupos, true);

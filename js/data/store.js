@@ -150,13 +150,24 @@ const localStore = {
     return structuredClone(db.listas[chave]);
   },
 
+  /* ---------- caderno da Equipe ---------- */
+  async getCadernoEquipe() { return { itens: structuredClone(db.cadernoEquipe || {}), secoes: {} }; },
+  async getEquipe() { return structuredClone(db.equipe || []); },
+  async saveEquipe(membros) { db.equipe = structuredClone(membros); persistir(); return membros; },
+  async saveItensCaderno(secao, membro, lista) {
+    db.cadernoEquipe = db.cadernoEquipe || {};
+    db.cadernoEquipe[secao] = { ...(db.cadernoEquipe[secao] || {}), [membro]: structuredClone(lista) };
+    persistir();
+    return lista;
+  },
+
   /* ---------- PARCEIROS ---------- */
   async listParceiros() {
     const lojaId = await lojaAtualIdOuErro();
-    return structuredClone(db.parceiros.filter((p) => p.lojaId === lojaId));
+    return structuredClone(db.parceiros.filter((p) => p.lojaId === lojaId && !p.ehCampanha));
   },
   // sem filtro de loja — usado pelo comparativo "parceiros por loja" no Início
-  async listParceirosTodasLojas() { return structuredClone(db.parceiros); },
+  async listParceirosTodasLojas() { return structuredClone(db.parceiros.filter((p) => !p.ehCampanha)); },
   async getParceiro(id) {
     const p = db.parceiros.find((x) => x.id === id);
     return p ? structuredClone(p) : null;
@@ -165,6 +176,25 @@ const localStore = {
   async listParceirosFechados() {
     const lojaId = await lojaAtualIdOuErro();
     return db.parceiros.filter((p) => p.ehParceiro && p.lojaId === lojaId).map((p) => structuredClone(p));
+  },
+  /* ---------- CAMPANHAS (ver firestore.js) ---------- */
+  async listCampanhas() {
+    const lojaId = await lojaAtualIdOuErro();
+    return structuredClone(db.parceiros.filter((p) => p.lojaId === lojaId && p.ehCampanha));
+  },
+  async addCampanha(dados) {
+    const lojaId = await lojaAtualIdOuErro();
+    const novo = {
+      id: novoId("cp"), lojaId, ehCampanha: true, ehParceiro: true, statusProspeccao: "Campanha",
+      nome: dados.nome, cupom: dados.cupom, descontoBase: Number(dados.descontoBase) || 20,
+      dataInicio: dados.dataInicio || "", dataVencimento: dados.dataVencimento || "",
+      observacoes: dados.observacoes || "", statusCupom: dados.statusCupom || "Ativo",
+      tipo: "", responsavel: "", contato: "", local: "",
+      dataCadastro: new Date().toISOString().slice(0, 10),
+    };
+    db.parceiros.push(novo);
+    persistir();
+    return structuredClone(novo);
   },
   async addParceiro(dados) {
     const lojaId = await lojaAtualIdOuErro();
@@ -181,6 +211,7 @@ const localStore = {
       tipoDetalhe: dados.tipoDetalhe || "",
       responsavel: dados.responsavel || "",
       observacoes: dados.observacoes || "",
+      prioridade: dados.prioridade || "",
       statusProspeccao: dados.statusProspeccao || "Prospecção",
       dataCadastro: new Date().toISOString().slice(0, 10),
       ehParceiro: false,
@@ -209,6 +240,7 @@ const localStore = {
       .map(enrichLancamento)
       .sort((a, b) => (b.dataInicio || "").localeCompare(a.dataInicio || ""));
   },
+  async listLancamentosTodasLojas() { return db.lancamentos.map(enrichLancamento); },
   async listLancamentos() {
     const lojaId = await lojaAtualIdOuErro();
     return db.lancamentos.filter((l) => l.lojaId === lojaId).map(enrichLancamento);

@@ -1,192 +1,208 @@
-/* Cadastro de Parceiros — negócios que já fecharam parceria (têm cupom).
-   Clique na linha abre o detalhe do parceiro (dados + Base de Dados). */
+/* Cadastro de Parceiros — negócios que já fecharam parceria (têm cupom),
+   em formato de planilha: coluna numerada, colunas ordenáveis pelo
+   cabeçalho e texto quebrando linha (a tabela não alarga). Clique na
+   linha abre o detalhe do parceiro (dados + Base de Dados). Campanhas
+   (ehCampanha) têm tela própria e ficam fora daqui. */
 
 import { store } from "../data/store.js";
 import { esc } from "../ui/dom.js";
-import { badgeFromLista } from "../ui/badges.js";
-import { cupomEm50, chaveCupom, statusCupomEfetivo } from "../util/cupom.js";
-import { openModal, fieldText, fieldTextarea, readValue } from "../ui/modal.js";
-import { fieldResponsavel, wireResponsavelField, readResponsaveis } from "../ui/campo-responsavel.js";
+import { badge } from "../ui/badges.js";
+import { cupomEm50, chaveCupom } from "../util/cupom.js";
 import { abrirNovoParceiro, abrirEditarParceiro } from "./cadastros.js";
-import { adicionarAcao, garantirPartner, criarAcao } from "../data/funil.js";
+import { acoesLaterais } from "../ui/acoes-laterais.js";
+import { openModal, fieldText, readValue } from "../ui/modal.js";
+
+const STATUS = ["Ativo", "Pausado", "Vencido"];
+const COR_STATUS = { Ativo: "green", Pausado: "amber", Vencido: "red" };
+
+// Ativo / Pausado (manual) / Vencido (vigência já passou)
+function statusExibido(p) {
+  if (p.statusCupom === "Pausado") return "Pausado";
+  const hoje = new Date().toISOString().slice(0, 10);
+  if (p.dataVencimento && p.dataVencimento < hoje) return "Vencido";
+  return "Ativo";
+}
 
 export async function renderParceiros(app) {
-  const [parceiros, listas, grupos, partners] = await Promise.all([
+  const [todos, grupos] = await Promise.all([
     store.listParceirosFechados(),
-    store.getListas(),
     store.listGrupos(),
-    store.listPartners(),
   ]);
-  const partnersById = Object.fromEntries(partners.map((p) => [p.id, p]));
+  const parceiros = todos.filter((p) => !p.ehCampanha);
 
   let busca = "";
   let filtroStatus = "Todos";
-  let ordem = "cupom";
-  const selecionados = new Set();
+  const ordem = { chave: "cupom", dir: "asc" };
 
   app.innerHTML = `
     <div class="page-head">
       <div>
         <h1 class="page-title">Parceiros</h1>
-        <div class="page-sub">${parceiros.length} parceiros com cupom ativo</div>
+        <div class="page-sub" id="contador">${parceiros.length} parceiros com cupom</div>
       </div>
       <div class="toolbar edit-only">
-        <button class="btn btn-ghost" data-act="proxima-acao-lote">Definir próxima ação</button>
         <button class="btn btn-primary" data-act="novo">+ Novo parceiro</button>
       </div>
     </div>
 
-    <div class="toolbar" style="margin-bottom:16px; gap:10px">
-      <input class="input" id="busca" type="search" placeholder="Buscar por nome, cupom ou responsável…" style="flex:1;min-width:200px" />
-      <select class="input" id="ordem" style="width:auto">
-        <option value="cupom">Ordenar por cupom</option>
-        <option value="nome">Ordenar por nome do parceiro</option>
-      </select>
+    <div class="toolbar" style="margin-bottom:12px; gap:10px">
+      <input class="input" id="busca" type="search" placeholder="Buscar por empresa, cupom, responsável ou contato…" style="flex:1;min-width:200px" />
     </div>
-    <div class="filter-row" id="filtros"></div>
+    <div class="filter-row" id="filtros">
+      ${["Todos", ...STATUS].map((v) => `<button class="chip ${v === "Todos" ? "active" : ""}" data-status="${esc(v)}">${esc(v)}</button>`).join("")}
+    </div>
 
-    <div class="parceiros-head-row parceiros-cols">
-      <span></span>
-      <span>Parceiro</span>
-      <span>Responsável</span>
-      <span>Cupom</span>
-      <span>Status</span>
-      <span></span>
+    <div class="sheet-wrap">
+      <table class="sheet" id="tabela-parceiros">
+        <colgroup>
+          <col style="width:44px"><col style="width:19%"><col style="width:20%"><col style="width:12%">
+          <col style="width:15%"><col><col style="width:96px">
+        </colgroup>
+        <thead>
+          <tr>
+            <th class="sheet-n">#</th>
+            <th data-sort="tipo">Tipo/Perfil</th>
+            <th data-sort="empresa">Empresa</th>
+            <th data-sort="cupom">Cupom</th>
+            <th data-sort="responsavel">Responsável</th>
+            <th data-sort="contato">Contato</th>
+            <th data-sort="status">Status</th>
+          </tr>
+        </thead>
+        <tbody id="lista"></tbody>
+      </table>
     </div>
-    <div class="list-card" id="lista"></div>
   `;
 
-  const valoresStatus = ["Todos", ...listas.statusCupom.map((s) => s.valor)];
-  const filtros = app.querySelector("#filtros");
-  filtros.innerHTML = valoresStatus
-    .map((v) => `<button class="chip ${v === "Todos" ? "active" : ""}" data-status="${esc(v)}">${esc(v)}</button>`)
-    .join("");
-
   const lista = app.querySelector("#lista");
+  const lado = acoesLaterais(app.querySelector(".sheet-wrap"), lista, {
+    botoes: [{ acao: "editar", icone: "✎", titulo: "Editar parceiro" }],
+    onAcao: (acao, id) => {
+      const p = parceiros.find((x) => x.id === id);
+      if (p && acao === "editar") abrirEditarParceiro(p);
+    },
+  });
+
+  function valorOrdem(p) {
+    switch (ordem.chave) {
+      case "tipo": return `${p.tipo || ""} ${p.tipoDetalhe || ""}`.trim().toLowerCase();
+      case "empresa": return (p.nome || "").toLowerCase();
+      case "cupom": return (p.cupom || "").toLowerCase();
+      case "responsavel": return (p.responsavel || "").toLowerCase();
+      case "contato": return (p.contato || "").toLowerCase();
+      case "status": return String(STATUS.indexOf(statusExibido(p)));
+      default: return "";
+    }
+  }
 
   function desenhar() {
     const termo = busca.trim().toLowerCase();
+    const mul = ordem.dir === "asc" ? 1 : -1;
     const arr = parceiros.filter((p) => {
       const okBusca = !termo
-        || p.nome.toLowerCase().includes(termo)
+        || (p.nome || "").toLowerCase().includes(termo)
         || (p.cupom || "").toLowerCase().includes(termo)
-        || (p.responsavel || "").toLowerCase().includes(termo);
-      const okStatus = filtroStatus === "Todos" || statusCupomEfetivo(p) === filtroStatus;
+        || (p.responsavel || "").toLowerCase().includes(termo)
+        || (p.contato || "").toLowerCase().includes(termo);
+      const okStatus = filtroStatus === "Todos" || statusExibido(p) === filtroStatus;
       return okBusca && okStatus;
-    }).sort((a, b) => ordem === "cupom"
-      ? (a.cupom || "").localeCompare(b.cupom || "", "pt-BR")
-      : a.nome.localeCompare(b.nome, "pt-BR"));
+    }).sort((a, b) => {
+      const va = valorOrdem(a), vb = valorOrdem(b);
+      // vazios sempre no fim, em qualquer direção
+      if (!va !== !vb) return va ? -1 : 1;
+      return va.localeCompare(vb, "pt-BR") * mul || (a.nome || "").localeCompare(b.nome || "", "pt-BR");
+    });
 
+    lado.limpar();
     lista.innerHTML = arr.length
-      ? arr.map((p) => row(p, listas, grupos, selecionados)).join("")
-      : `<div class="empty">Nenhum parceiro encontrado.</div>`;
+      ? arr.map((p, i) => row(p, i + 1, grupos)).join("")
+      : `<tr><td colspan="7" class="empty">Nenhum parceiro encontrado.</td></tr>`;
+    app.querySelector("#contador").textContent = `${arr.length} de ${parceiros.length} parceiros com cupom`;
+    app.querySelectorAll("#tabela-parceiros th[data-sort]").forEach((th) => {
+      th.classList.toggle("sort-active", th.dataset.sort === ordem.chave);
+      th.dataset.sortDir = th.dataset.sort === ordem.chave ? ordem.dir : "";
+    });
   }
   desenhar();
 
   app.querySelector("#busca").addEventListener("input", (e) => { busca = e.target.value; desenhar(); });
-  app.querySelector("#ordem").addEventListener("change", (e) => { ordem = e.target.value; desenhar(); });
-  filtros.addEventListener("click", (e) => {
+  app.querySelector("#tabela-parceiros thead").addEventListener("click", (e) => {
+    const th = e.target.closest("th[data-sort]");
+    if (!th) return;
+    if (ordem.chave === th.dataset.sort) ordem.dir = ordem.dir === "asc" ? "desc" : "asc";
+    else { ordem.chave = th.dataset.sort; ordem.dir = "asc"; }
+    desenhar();
+  });
+  app.querySelector("#filtros").addEventListener("click", (e) => {
     const chip = e.target.closest(".chip");
     if (!chip) return;
     filtroStatus = chip.dataset.status;
-    filtros.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c === chip));
+    app.querySelectorAll("#filtros .chip").forEach((c) => c.classList.toggle("active", c === chip));
     desenhar();
   });
 
   app.querySelector(".page-head .toolbar").addEventListener("click", (e) => {
-    if (e.target.closest("[data-act='novo']")) return abrirNovoParceiro();
-    if (e.target.closest("[data-act='proxima-acao-lote']")) {
-      if (!selecionados.size) { alert("Selecione ao menos um parceiro."); return; }
-      const ids = [...selecionados];
-      const porId = Object.fromEntries(parceiros.map((p) => [p.id, p]));
-      abrirProximaAcaoEmLote(ids, porId, partnersById, () => { selecionados.clear(); desenhar(); });
-    }
-  });
-
-  lista.addEventListener("change", (e) => {
-    const cb = e.target.closest(".row-select");
-    if (!cb) return;
-    if (cb.checked) selecionados.add(cb.dataset.id);
-    else selecionados.delete(cb.dataset.id);
+    if (e.target.closest("[data-act='novo']")) abrirNovoParceiro();
   });
 
   lista.addEventListener("click", async (e) => {
-    if (e.target.closest(".row-select")) return;
-    if (e.target.closest("[data-action='editar']")) {
-      const row = e.target.closest("[data-id]");
-      const p = parceiros.find((x) => x.id === row?.dataset.id);
-      if (p) abrirEditarParceiro(p);
-      return;
-    }
-    if (e.target.closest("[data-action='pausar']")) {
-      const row = e.target.closest("[data-id]");
-      const p = parceiros.find((x) => x.id === row?.dataset.id);
-      if (!p) return;
-      const novoStatus = statusCupomEfetivo(p) === "Pausado" ? "Ativo" : "Pausado";
-      // pausa/reativa todo mundo que compartilha o mesmo código de cupom,
-      // mesmo padrão de "cuponsIrmaos" já usado em ficha-parceiro.js
-      const irmaos = parceiros.filter((x) => chaveCupom(x) === chaveCupom(p));
-      await Promise.all(irmaos.map((x) => store.updateParceiro(x.id, { statusCupom: novoStatus })));
-      window.dispatchEvent(new CustomEvent("data-changed"));
-      return;
-    }
-    const row = e.target.closest("[data-id]");
-    if (row) location.hash = `#/parceiro/${row.dataset.id}`;
+    const tr = e.target.closest("tr[data-id]");
+    const p = parceiros.find((x) => x.id === tr?.dataset.id);
+    if (!p) return;
+    const btStatus = e.target.closest("[data-action='status']");
+    if (btStatus) return alternarStatus(p, parceiros);
+    if (e.target.closest("a, button")) return;
+    location.hash = `#/parceiro/${p.id}`;
   });
 }
 
-function row(p, listas, grupos, selecionados) {
-  const statusEfetivo = statusCupomEfetivo(p);
-  const pausado = statusEfetivo === "Pausado";
-  const classesCupom = ["pr-col-cupom", cupomEm50(p, grupos) ? "cupom-codigo--50" : "", pausado ? "cupom-pausado" : ""].filter(Boolean).join(" ");
-  return `<div class="list-row parceiro-row parceiros-cols clickable" data-id="${esc(p.id)}">
-    <input type="checkbox" class="row-select edit-only" data-id="${esc(p.id)}" ${selecionados.has(p.id) ? "checked" : ""} />
-    <div>
-      <div class="lr-title">${esc(p.nome)}</div>
-      ${p.tipo ? `<div class="pr-col-sub">${esc(p.tipo)}</div>` : ""}
-    </div>
-    <div>${esc(p.responsavel || "—")}</div>
-    <div>${p.cupom ? `<span class="${classesCupom}">${esc(p.cupom.toUpperCase())}</span>` : `<span class="pr-col-vazio">—</span>`}</div>
-    <div>${badgeFromLista(listas.statusCupom, statusEfetivo)}</div>
-    <span class="pr-actions edit-only">
-      <button class="btn btn-sm btn-ghost" data-action="pausar" title="${pausado ? "Reativar cupom" : "Pausar cupom"}">${pausado ? "Reativar cupom" : "Pausar cupom"}</button>
-      <button class="icon-btn" data-action="editar" title="Editar">✎</button>
-    </span>
-  </div>`;
-}
-
-async function abrirProximaAcaoEmLote(ids, porId, partnersById, aoTerminar) {
-  const nomes = ids.map((id) => porId[id]?.nome).filter(Boolean);
+/* Pausar / Reativar fica escondido no próprio status: passar o mouse
+   em "Ativo" mostra "Pausar"; em "Pausado" ou "Vencido", "Reativar".
+   Vale pra todo mundo que compartilha o mesmo código de cupom (mesmo
+   padrão de "cuponsIrmaos" de ficha-parceiro.js). Reativar um cupom
+   vencido pede a nova data de vencimento — senão ele continuaria
+   vencido. */
+async function alternarStatus(p, parceiros) {
+  const irmaos = parceiros.filter((x) => chaveCupom(x) === chaveCupom(p));
+  const status = statusExibido(p);
+  const salvar = async (campos) => {
+    await Promise.all(irmaos.map((x) => store.updateParceiro(x.id, campos)));
+    window.dispatchEvent(new CustomEvent("data-changed"));
+  };
+  if (status === "Ativo") return salvar({ statusCupom: "Pausado" });
+  const hoje = new Date().toISOString().slice(0, 10);
+  if (!(p.dataVencimento && p.dataVencimento < hoje)) return salvar({ statusCupom: "Ativo" });
   openModal({
-    title: "Definir próxima ação",
-    subtitle: `Aplicar pra ${ids.length} parceiro${ids.length === 1 ? "" : "s"} selecionado${ids.length === 1 ? "" : "s"}: ${nomes.join(", ")}`,
-    submitLabel: "Salvar",
+    title: `Reativar cupom ${(p.cupom || "").toUpperCase()}`,
+    submitLabel: "Reativar",
     bodyHtml: `
-      ${fieldTextarea("description", "Descrição", { required: true, placeholder: "Ex.: Ligar pra confirmar renovação do cupom" })}
-      <div class="field-2col">
-        ${fieldText("dataInicio", "Início (opcional)", { type: "date" })}
-        ${fieldText("dueDate", "Prazo", { type: "date", required: true })}
-      </div>
-      ${fieldResponsavel([])}
+      <p class="muted" style="margin-top:0">O cupom venceu em ${p.dataVencimento.split("-").reverse().join("/")}. Escolha até quando ele vale agora (deixe em branco pra não ter vencimento).</p>
+      ${fieldText("dataVencimento", "Novo vencimento", { type: "date", value: "" })}
     `,
-    onMount: wireResponsavelField,
     onSubmit: async (form) => {
-      const description = readValue(form, "description");
-      const dueDate = readValue(form, "dueDate");
-      const dataInicio = readValue(form, "dataInicio") || new Date().toISOString().slice(0, 10);
-      const responsaveis = readResponsaveis(form);
-      if (!description) throw new Error("Descreva a próxima ação.");
-      if (!dueDate) throw new Error("Informe o prazo da próxima ação.");
-      const resultados = await Promise.allSettled(
-        ids.map((id) => partnersById[id]
-          ? adicionarAcao(id, partnersById[id], { description, dueDate, dataInicio, responsaveis })
-          : garantirPartner(id, porId[id], partnersById, { nextActions: [criarAcao({ description, dueDate, dataInicio, responsaveis })] }))
-      );
-      const falhas = resultados
-        .map((r, i) => (r.status === "rejected" ? porId[ids[i]]?.nome || ids[i] : null))
-        .filter(Boolean);
-      if (falhas.length) throw new Error(`Não deu pra salvar pra: ${falhas.join(", ")}.`);
-      aoTerminar();
+      const nova = readValue(form, "dataVencimento");
+      if (nova && nova < hoje) throw new Error("A nova data já passou — escolha uma data a partir de hoje.");
+      await salvar({ statusCupom: "Ativo", dataVencimento: nova });
     },
   });
+}
+
+function row(p, n, grupos) {
+  const status = statusExibido(p);
+  const classesCupom = ["pr-col-cupom", cupomEm50(p, grupos) ? "cupom-codigo--50" : "", status !== "Ativo" ? "cupom-pausado" : ""].filter(Boolean).join(" ");
+  const acaoStatus = status === "Ativo" ? "Pausar" : "Reativar";
+  return `<tr class="sheet-row clickable" data-id="${esc(p.id)}">
+    <td class="sheet-n">${n}</td>
+    <td>${p.tipo ? `<strong>${esc(p.tipo)}</strong>` : `<span class="pr-col-vazio">—</span>`}${p.tipoDetalhe ? `<div class="sheet-sub">${esc(p.tipoDetalhe)}</div>` : ""}</td>
+    <td>${esc(p.nome || "—")}</td>
+    <td>${p.cupom ? `<span class="${classesCupom}">${esc(p.cupom.toUpperCase())}</span>` : `<span class="pr-col-vazio">—</span>`}</td>
+    <td>${esc(p.responsavel || "—")}</td>
+    <td>${esc(p.contato || "—")}</td>
+    <td>
+      <span class="status-acao">
+        <span class="status-acao-badge">${badge(status, COR_STATUS[status])}</span>
+        <button type="button" class="status-acao-btn status-acao-btn--${status === "Ativo" ? "pausar" : "reativar"} edit-only" data-action="status" title="${acaoStatus} cupom">${acaoStatus}</button>
+      </span>
+    </td>
+  </tr>`;
 }
