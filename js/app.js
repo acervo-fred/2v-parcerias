@@ -5,7 +5,6 @@ import { renderProspeccao } from "./views/prospeccao.js";
 import { renderParceiros } from "./views/parceiros-list.js";
 import { renderFichaParceiro } from "./views/ficha-parceiro.js";
 import { renderKanbanPipeline } from "./views/kanban-pipeline.js";
-import { renderProximosPassos } from "./views/kanban-proximos-passos.js";
 import { renderCupons } from "./views/cupons.js";
 import { renderLancamentos } from "./views/lancamentos.js";
 import { renderDashboard } from "./views/dashboard.js";
@@ -48,9 +47,6 @@ async function router() {
       case "pipeline":
         setActiveNav("pipeline");
         await renderKanbanPipeline(app);
-        break;
-      case "proximos-passos": // sem link na sidebar (ver decisão da reforma de nav) — continua acessível direto
-        await renderProximosPassos(app);
         break;
       case "parceiros":
         if (param === "prospeccao") { // rota antiga (reforma de navegação)
@@ -103,7 +99,10 @@ async function router() {
         location.replace(location.pathname + "#/desempenho");
         return;
       case "kanban":
-        location.replace(location.pathname + `#/${param === "proximos-passos" ? "proximos-passos" : "pipeline"}`);
+        location.replace(location.pathname + `#/${param === "proximos-passos" ? "equipe" : "pipeline"}`);
+        return;
+      case "proximos-passos": // tela removida em 2026-12-02 — a Equipe faz esse papel
+        location.replace(location.pathname + "#/equipe");
         return;
       default:
         app.innerHTML = `<a class="back-link" href="#/">← Voltar</a>

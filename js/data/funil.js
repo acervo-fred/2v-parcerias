@@ -20,31 +20,13 @@ export const STAGE_META = {
   perdido: { label: "Perdido / Sem resposta", cor: "red" },
 };
 
-// equipe fixa + cor de cada um — usada em Próximos Passos (lista +
-// calendário) e no mapa consolidado da aba Equipe, pra nunca divergir
-// a paleta entre as duas telas.
+// equipe fixa + cor de cada um — usada no mapa consolidado da aba Equipe.
 export const RESPONSAVEIS_FIXOS = ["Fred", "Manu", "Laura"];
 export const COR_RESPONSAVEL = { Fred: "blue", Manu: "green", Laura: "violet" };
-export const MES_NOMES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 
 export function corDe(responsavel) {
   return COR_RESPONSAVEL[responsavel] || "gray";
 }
-export function bucketDe(responsavel) {
-  return RESPONSAVEIS_FIXOS.includes(responsavel) ? responsavel : "Outros";
-}
-
-// responsáveis de uma ação MENOS quem pertence ao bucket indicado — usado
-// no "A Fazer" (ver kanban-proximos-passos.js) pra excluir a ação só pra
-// UM responsável (não todos) quando ela tem mais de um. Fred/Manu/Laura
-// têm sempre exatamente 1 nome de verdade em cada bucket (só o próprio
-// nome mapeia pra ele); "Outros" pode juntar mais de um nome
-// personalizado — remove todos de uma vez, já que a lista já mostra esse
-// grupo numa linha só, sem distinguir entre eles.
-export function responsaveisSemBucket(acao, bucket) {
-  return responsaveisDe(acao).filter((r) => bucketDe(r) !== bucket);
-}
-
 /* Uma ação pode ter vários responsáveis (`responsaveis: string[]`) —
    quem grava sempre escreve nesse campo. Compatibilidade: ações
    antigas só têm o campo único `responsavel` (string); só cai nesse

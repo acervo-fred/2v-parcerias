@@ -14,9 +14,9 @@
    "Fechar parceria" faz isso de verdade. Aproximação aceita de
    propósito, mesmo espírito do painel de contagem abaixo.
 
-   A lista de "Próximas ações" que ficava no rodapé desta tela agora
-   é a tela separada "A Fazer" (ver kanban-proximos-passos.js) — sem
-   link na sidebar por ora, acessível direto em #/proximos-passos. */
+   A lista de "Próximas ações" que ficava no rodapé desta tela foi
+   pra tela "A Fazer" (Próximos Passos), removida em 2026-12-02 — a
+   aba Equipe faz esse papel. */
 
 import { esc, formatDataBR } from "../ui/dom.js";
 import { store } from "../data/store.js";

@@ -378,7 +378,7 @@ button { font: inherit; }
 }
 .acoes-responsavel-label:first-child { margin-top: 0; }
 
-/* ================= PRÓXIMOS PASSOS (lista + calendário-agenda) ================= */
+/* ================= RESPONSÁVEIS (bolinha de cor + campo de seleção) ================= */
 .pp-cor-dot {
   display: inline-block; width: 9px; height: 9px; border-radius: 50%;
   vertical-align: middle; margin-right: 2px; margin-bottom: 2px;
@@ -391,9 +391,6 @@ button { font: inherit; }
 .pp-cor-dot--teal   { background: var(--c-teal-fg); }
 .pp-cor-dot--red    { background: var(--c-red-fg); }
 
-.pp-legenda { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
-.pp-legenda-item { font-size: 12.5px; color: var(--text-soft); display: inline-flex; align-items: center; gap: 5px; }
-
 /* campo "Responsável" com seleção múltipla (js/ui/campo-responsavel.js) */
 .campo-responsavel-opcoes { display: flex; flex-wrap: wrap; gap: 8px 18px; }
 .campo-responsavel-opcao {
@@ -402,25 +399,6 @@ button { font: inherit; }
 }
 .campo-responsavel-opcao input { width: auto; cursor: pointer; }
 
-.pp-cal-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
-.pp-cal-dow { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--text-faint); margin-bottom: 4px; }
-.pp-cal-week { margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
-.pp-cal-week:last-child { border-bottom: none; }
-.pp-cal-daynum {
-  font-size: 12px; font-weight: 700; color: var(--text-soft);
-  text-align: center; padding: 2px 0 4px;
-}
-.pp-cal-daynum--fora { color: var(--text-faint); opacity: 0.5; }
-.pp-cal-daynum--hoje { color: var(--accent-dark); box-shadow: inset 0 -2px 0 var(--accent-dark); }
-.pp-cal-lane { margin-top: 3px; }
-.pp-bar {
-  font-size: 11.5px; font-weight: 600; padding: 3px 7px; border-radius: var(--r-sm);
-  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: default;
-}
-.pp-bar--blue   { background: var(--c-blue-bg);   color: var(--c-blue-fg); }
-.pp-bar--green  { background: var(--c-green-bg);  color: var(--c-green-fg); }
-.pp-bar--violet { background: var(--c-violet-bg); color: var(--c-violet-fg); }
-.pp-bar--gray   { background: var(--c-gray-bg);   color: var(--c-gray-fg); }
 
 /* ================= MAPA DA EQUIPE (aba Equipe) =================
    A coluna de loja/responsável (160px) fica fixa na tela (position:
