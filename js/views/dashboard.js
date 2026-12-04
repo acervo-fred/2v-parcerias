@@ -1099,7 +1099,8 @@ function desenharGraficoCupons(app, opts) {
   }
 
   const temEstimado = pontos.some((p) => p.estimado);
-  container.innerHTML = lineChartSVG(pontos, formatValue, formatAxis, zoomVisiveis(estado))
+  // Uso de Cupons e Faturamento com cupons: teto do eixo colado no ponto mais alto (escalaJusta)
+  container.innerHTML = lineChartSVG(pontos, formatValue, formatAxis, zoomVisiveis(estado), true)
     + (temEstimado ? `<div class="muted chart-nota-estimado">Trecho tracejado: valores estimados — lançamentos mensais divididos pelos dias de cada semana.</div>` : "");
   wireLineChartHover(container, pontos, formatValue);
   // abre mostrando o período mais recente (fim do histórico)
@@ -1128,7 +1129,24 @@ function mesLabel(m) {
   return `${MES_NOMES[parseInt(mo, 10) - 1]}/${y.slice(2)}`;
 }
 
-function lineChartSVG(pontos, formatValue, formatAxis = formatCompact, visiveis = Infinity) {
+/* Escala "justa": teto logo acima do ponto mais alto, em vez de saltar pro
+   próximo 1/2/5×10ⁿ (ex.: pico 280 dava eixo até 500; agora vai até 300).
+   Escolhe o menor passo "redondo" (1, 2, 2,5, 5 ×10ⁿ, sempre inteiro) que
+   cobre o pico + 5% de folga em no máximo 7 faixas. Recalcula sozinho
+   quando o pico muda (outra loja, outro período, filtro). */
+function escalaJusta(maxVal) {
+  const alvo = Math.max(maxVal * 1.05, 1);
+  for (let mag = 1; ; mag *= 10) {
+    for (const m of [1, 2, 2.5, 5]) {
+      const passo = m * mag;
+      if (!Number.isInteger(passo)) continue;
+      const faixas = Math.ceil(alvo / passo);
+      if (faixas <= 7) return { teto: faixas * passo, ticks: Math.max(faixas, 1) };
+    }
+  }
+}
+
+function lineChartSVG(pontos, formatValue, formatAxis = formatCompact, visiveis = Infinity, tetoJusto = false) {
   const W0 = 640, H = 220;
   const padL = 54, padR = 16, padT = 16, padB = 30;
   const n = pontos.length;
@@ -1140,11 +1158,12 @@ function lineChartSVG(pontos, formatValue, formatAxis = formatCompact, visiveis 
   const W = padL + plotW + padR;
   const plotH = H - padT - padB;
   const maxVal = Math.max(...pontos.map((p) => p.value), 1);
-  const niceMax = niceCeil(maxVal);
+  const escala = tetoJusto ? escalaJusta(maxVal) : { teto: niceCeil(maxVal), ticks: 4 };
+  const niceMax = escala.teto;
   const x = (i) => padL + (n === 1 ? plotW / 2 : (i / (n - 1)) * plotW);
   const y = (v) => padT + plotH - (v / niceMax) * plotH;
 
-  const ticks = 4;
+  const ticks = escala.ticks;
   let gridLines = "";
   for (let i = 0; i <= ticks; i++) {
     const v = (niceMax / ticks) * i;
